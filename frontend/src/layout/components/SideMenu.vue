@@ -1,0 +1,95 @@
+<script setup lang="ts">
+/**
+ * 侧边菜单：仅渲染服务端权限元数据允许的路由（auth.hasRoute），
+ * 分组/图标/排序来自路由 meta.menu —— 前端不硬编码角色判断（WBS FE 全局约束 3）。
+ */
+import { computed } from 'vue'
+import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
+import { routes } from '@/router'
+import { useAuthStore } from '@/stores/auth'
+
+defineProps<{ collapsed: boolean }>()
+const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
+
+interface MenuItem {
+  name: string
+  path: string
+  title: string
+  icon?: string
+  group: string
+  order: number
+}
+
+const menuItems = computed<MenuItem[]>(() => {
+  const root = routes.find((r) => r.path === '/')
+  const children = (root?.children ?? []) as RouteRecordRaw[]
+  return children
+    .filter((r) => r.meta?.menu?.inMenu !== false)
+    .filter((r) => typeof r.name === 'string' && auth.hasRoute(r.name as string))
+    .map((r) => ({
+      name: r.name as string,
+      path: `/${String(r.path).replace(/^\//, '')}`,
+      title: r.meta!.title,
+      icon: r.meta!.menu?.icon,
+      group: r.meta!.menu!.group,
+      order: r.meta!.menu!.order,
+    }))
+    .sort((a, b) => a.order - b.order)
+})
+
+const groups = computed(() => {
+  const map = new Map<string, MenuItem[]>()
+  for (const item of menuItems.value) {
+    const list = map.get(item.group) ?? []
+    list.push(item)
+    map.set(item.group, list)
+  }
+  return [...map.entries()].map(([title, items]) => ({ title, items }))
+})
+
+const activeName = computed(() => (typeof route.name === 'string' ? route.name : ''))
+
+function go(item: MenuItem) {
+  void router.push({ name: item.name })
+}
+</script>
+
+<template>
+  <el-scrollbar class="side-menu">
+    <el-menu
+      :default-active="activeName"
+      :collapse="collapsed"
+      background-color="#001529"
+      text-color="#a6adb4"
+      active-text-color="#ffffff"
+      :collapse-transition="false"
+    >
+      <template v-for="group in groups" :key="group.title">
+        <div v-if="!collapsed" class="menu-group-title">{{ group.title }}</div>
+        <el-menu-item v-for="item in group.items" :key="item.name" :index="item.name" @click="go(item)">
+          <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
+          <template #title>{{ item.title }}</template>
+        </el-menu-item>
+      </template>
+    </el-menu>
+  </el-scrollbar>
+</template>
+
+<style scoped>
+.side-menu {
+  height: calc(100% - 56px);
+}
+.menu-group-title {
+  color: #5b6470;
+  font-size: 12px;
+  padding: 14px 20px 6px;
+}
+:deep(.el-menu) {
+  border-right: none;
+}
+:deep(.el-menu-item.is-active) {
+  background: #1677ff;
+}
+</style>

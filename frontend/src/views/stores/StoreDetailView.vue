@@ -1,0 +1,347 @@
+<script setup lang="ts">
+/**
+ * 门店详情（FE1-06 + FE2-05 首版）：档案字段、合规标记、状态流转操作。
+ * 状态机消费 9.1 status-options（合法目标/路由/前置），提交走 9.2；
+ * 40906/40907 按 data 附加结构渲染（规范 §3.3），40305 已关闭只读。
+ */
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { getStoreDetail, getStoreStatusOptions, createStoreStatusTransition, listLifecycleEvents } from '@/api/endpoints.gen'
+import type { StoreDetail, LifecycleEvent } from '@/api/types.gen'
+import { ApiError } from '@/api/types'
+
+const route = useRoute()
+const router = useRouter()
+const storeCode = computed(() => String(route.params.code ?? ''))
+
+const loading = ref(false)
+const loadError = ref('')
+const detail = ref<StoreDetail | null>(null)
+const statusOptions = ref<{ to_status?: string; route?: 'DIRECT' | 'APPROVAL'; required_role?: string; preconditions_met?: boolean; missing_items?: string[] }[]>([])
+const events = ref<LifecycleEvent[]>([])
+
+const transitionVisible = ref(false)
+const transitionSubmitting = ref(false)
+const transitionForm = ref<{ to_status: string; reason: string; effective_date: string }>({ to_status: '', reason: '', effective_date: '' })
+/** 40906/40907 的 data 附加结构（页面渲染，不重复弹 toast） */
+const transitionError = ref<{ allowed_targets?: string[]; missing_items?: { item: string; reason: string }[] } | null>(null)
+const transitionFieldErrors = ref<{ field: string; reason: string }[]>([])
+
+const MODE_LABELS: Record<string, string> = { DIRECT: '直营', FRANCHISE: '加盟', MANAGED: '管理输出' }
+const STATUS_LABELS: Record<string, string> = {
+  PREPARING: '筹建中',
+  PENDING_OPEN: '待开业',
+  OPEN: '营业中',
+  RENOVATING: '改造中',
+  SUSPENDED: '停业中',
+  CLOSING: '关闭中',
+  CLOSED: '已关闭',
+  TERMINATED: '已终止',
+}
+const STATUS_TAG_TYPES: Record<string, string> = {
+  OPEN: 'success',
+  PENDING_OPEN: 'primary',
+  PREPARING: 'info',
+  RENOVATING: 'warning',
+  SUSPENDED: 'danger',
+  CLOSING: 'warning',
+  CLOSED: 'info',
+  TERMINATED: 'danger',
+}
+
+const isClosedOrTerminated = computed(() => detail.value?.status === 'CLOSED' || detail.value?.status === 'TERMINATED')
+
+const selectedTarget = computed(() => statusOptions.value.find((t) => t.to_status === transitionForm.value.to_status))
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    detail.value = await getStoreDetail({ path: { code: storeCode.value } })
+    await Promise.all([loadOptions(), loadEvents()])
+  } catch (e) {
+    if (e instanceof ApiError) {
+      // 40302/40101 已全局处置；40401 提示后引导返回列表
+      loadError.value = e.code === 40401 ? `门店 ${storeCode.value} 不存在或已删除` : '详情加载失败'
+    } else loadError.value = '详情加载失败'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadOptions() {
+  try {
+    const res = await getStoreStatusOptions({ path: { code: storeCode.value } })
+    statusOptions.value = res.targets ?? []
+  } catch {
+    statusOptions.value = []
+  }
+}
+
+async function loadEvents() {
+  try {
+    const res = await listLifecycleEvents({ path: { code: storeCode.value }, query: { page: 1, size: 20 } })
+    events.value = (res.list ?? []) as LifecycleEvent[]
+  } catch {
+    events.value = []
+  }
+}
+
+function openTransition() {
+  transitionForm.value = { to_status: '', reason: '', effective_date: new Date().toISOString().slice(0, 10) }
+  transitionError.value = null
+  transitionFieldErrors.value = []
+  transitionVisible.value = true
+}
+
+async function submitTransition() {
+  transitionError.value = null
+  transitionFieldErrors.value = []
+  transitionSubmitting.value = true
+  try {
+    const res = await createStoreStatusTransition({
+      path: { code: storeCode.value },
+      body: {
+        to_status: transitionForm.value.to_status as never,
+        reason: transitionForm.value.reason,
+        effective_date: transitionForm.value.effective_date,
+      },
+    })
+    transitionVisible.value = false
+    ElMessage.success(res.version ? `流转已受理，门店版本 → v${res.version}` : '流转已受理')
+    await load()
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.code === 40001) transitionFieldErrors.value = e.fieldErrors
+      else if (e.code === 40906) transitionError.value = { allowed_targets: e.allowedTargets }
+      else if (e.code === 40907) transitionError.value = { missing_items: e.missingItems }
+      // 40301/40302/40304/40305 已由 http 层提示原文；APPROVAL 路由提示由后端 message 承载
+    }
+  } finally {
+    transitionSubmitting.value = false
+  }
+}
+
+function isMasked(v: unknown) {
+  return v === '***'
+}
+
+function fmtTime(iso?: string | null) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('zh-CN', { hour12: false })
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div v-loading="loading" class="store-detail">
+    <el-alert v-if="loadError" :title="loadError" type="error" show-icon>
+      <el-button size="small" @click="router.push({ name: 'store-list' })">返回列表</el-button>
+    </el-alert>
+
+    <template v-if="detail">
+      <div class="page-card head-card">
+        <div class="head-row">
+          <div class="head-title">
+            <h3>{{ detail.name }}</h3>
+            <el-tag :type="STATUS_TAG_TYPES[detail.status ?? ''] ?? 'info'">{{ STATUS_LABELS[detail.status ?? ''] ?? detail.status }}</el-tag>
+            <el-tag size="small" effect="plain">{{ detail.code }}</el-tag>
+            <el-tag size="small" type="info" effect="plain">v{{ detail.version }}</el-tag>
+            <el-tag v-if="isClosedOrTerminated" size="small" type="danger">已关闭只读（历史字段不可改）</el-tag>
+          </div>
+          <div>
+            <el-button v-permission.disable="'status:transition'" type="primary" :disabled="isClosedOrTerminated || !statusOptions.length" @click="openTransition">
+              状态流转
+            </el-button>
+          </div>
+        </div>
+
+        <el-descriptions :column="3" border size="small" class="desc">
+          <el-descriptions-item label="品牌编码">{{ detail.brand_code }}</el-descriptions-item>
+          <el-descriptions-item label="经营模式">{{ MODE_LABELS[detail.business_mode ?? ''] ?? detail.business_mode }}</el-descriptions-item>
+          <el-descriptions-item label="客房数">{{ detail.room_count }}</el-descriptions-item>
+          <el-descriptions-item label="省市区">{{ detail.province }} {{ detail.city }} {{ detail.district }}</el-descriptions-item>
+          <el-descriptions-item label="详细地址" :span="2">{{ detail.address }}</el-descriptions-item>
+          <el-descriptions-item label="组织路径" :span="2">{{ detail.org_path }}</el-descriptions-item>
+          <el-descriptions-item label="管理公司">{{ detail.management_company }}</el-descriptions-item>
+          <el-descriptions-item label="店长">{{ detail.manager_name || '—' }}</el-descriptions-item>
+          <el-descriptions-item label="店长电话">
+            <span :class="{ 'masked-text': isMasked(detail.manager_phone) }">{{ detail.manager_phone }}</span>
+          </el-descriptions-item>
+          <el-descriptions-item label="开业日期">{{ detail.opening_date || '未开业' }}</el-descriptions-item>
+          <el-descriptions-item label="曾用名">{{ detail.former_names?.length ? detail.former_names.join('、') : '—' }}</el-descriptions-item>
+          <el-descriptions-item label="更新时间">{{ fmtTime(detail.updated_at) }}</el-descriptions-item>
+        </el-descriptions>
+
+        <div v-if="detail.compliance_tags?.length" class="tag-block">
+          <el-tag v-for="t in detail.compliance_tags" :key="t.code" type="danger" effect="plain">{{ t.label }}</el-tag>
+        </div>
+      </div>
+
+      <el-row :gutter="16">
+        <el-col :span="14">
+          <div class="page-card">
+            <h3 class="card-title">生命周期事件</h3>
+            <el-empty v-if="!events.length" description="暂无事件（已关闭门店仍可追加备注类事件）" :image-size="60" />
+            <el-timeline v-else>
+              <el-timeline-item v-for="ev in events" :key="ev.id" :timestamp="fmtTime(ev.occurred_at)" placement="top">
+                <div class="event-line">
+                  <el-tag size="small" :type="ev.type === 'STATUS_CHANGE' ? 'primary' : 'info'">
+                    {{ ev.type === 'STATUS_CHANGE' ? '状态变更' : '备注' }}
+                  </el-tag>
+                  <span v-if="ev.from_status || ev.to_status" class="event-status">
+                    {{ STATUS_LABELS[ev.from_status ?? ''] ?? ev.from_status }} → {{ STATUS_LABELS[ev.to_status ?? ''] ?? ev.to_status }}
+                  </span>
+                </div>
+                <div class="event-content">{{ ev.content }}</div>
+                <div class="event-operator">{{ ev.operator?.name }} · 生效 {{ ev.effective_date }}</div>
+              </el-timeline-item>
+            </el-timeline>
+          </div>
+        </el-col>
+
+        <el-col :span="10">
+          <div class="page-card">
+            <h3 class="card-title">合法流转目标（9.1 配置，PRD 4.5 状态机）</h3>
+            <el-empty v-if="!statusOptions.length" description="当前状态无合法流转（终态）" :image-size="60" />
+            <div v-for="t in statusOptions" :key="t.to_status" class="option-row">
+              <el-tag :type="STATUS_TAG_TYPES[t.to_status ?? ''] ?? 'info'">{{ STATUS_LABELS[t.to_status ?? ''] ?? t.to_status }}</el-tag>
+              <el-tag size="small" :type="t.route === 'DIRECT' ? 'success' : 'warning'">
+                {{ t.route === 'DIRECT' ? '直接流转' : '需审批（生成变更单）' }}
+              </el-tag>
+              <span class="option-role">需角色：{{ t.required_role }}</span>
+              <el-tooltip v-if="!t.preconditions_met" :content="(t.missing_items ?? []).join('；')" placement="top">
+                <el-tag size="small" type="danger">前置未满足</el-tag>
+              </el-tooltip>
+              <el-tag v-else size="small" type="success" effect="plain">前置满足</el-tag>
+            </div>
+            <p class="option-note">店长角色不可执行状态流转（PRD 4.5 规则 2）；按钮按权限元数据自动置灰</p>
+          </div>
+        </el-col>
+      </el-row>
+    </template>
+
+    <!-- 状态流转弹窗 -->
+    <el-dialog v-model="transitionVisible" title="门店状态流转" width="480px" :close-on-click-modal="false">
+      <el-form label-width="90px">
+        <el-form-item label="目标状态" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
+          <el-select v-model="transitionForm.to_status" placeholder="选择合法目标" style="width: 100%">
+            <el-option
+              v-for="t in statusOptions"
+              :key="t.to_status"
+              :value="t.to_status!"
+              :label="`${STATUS_LABELS[t.to_status ?? ''] ?? t.to_status}（${t.route === 'DIRECT' ? '直接' : '需审批'}）`"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="生效日期" :error="transitionFieldErrors.find((e) => e.field === 'effective_date')?.reason">
+          <el-date-picker v-model="transitionForm.effective_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="变更原因" :error="transitionFieldErrors.find((e) => e.field === 'reason')?.reason">
+          <el-input v-model="transitionForm.reason" type="textarea" :rows="3" placeholder="必填，留痕" />
+        </el-form-item>
+      </el-form>
+
+      <el-alert
+        v-if="transitionError?.allowed_targets?.length"
+        type="error"
+        :closable="false"
+        title="当前状态不允许该流转（40906）"
+        :description="`合法目标：${transitionError.allowed_targets.map((s) => STATUS_LABELS[s] ?? s).join('、')}`"
+        show-icon
+      />
+      <el-alert
+        v-if="transitionError?.missing_items?.length"
+        type="warning"
+        :closable="false"
+        title="前置条件未满足（40907）"
+        show-icon
+      >
+        <div v-for="m in transitionError.missing_items" :key="m.item">· {{ m.item }}：{{ m.reason }}</div>
+      </el-alert>
+      <el-alert
+        v-if="selectedTarget?.route === 'APPROVAL'"
+        type="info"
+        :closable="false"
+        title="该流转需审批：提交后生成变更单，由审批人生效（APPROVAL 路由）"
+        show-icon
+      />
+
+      <template #footer>
+        <el-button @click="transitionVisible = false">取消</el-button>
+        <el-button type="primary" :loading="transitionSubmitting" :disabled="!transitionForm.to_status" @click="submitTransition">提交</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.head-card {
+  margin-bottom: 16px;
+}
+.head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+.head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.head-title h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.desc {
+  margin-bottom: 8px;
+}
+.tag-block {
+  margin-top: 8px;
+  display: flex;
+  gap: 6px;
+}
+.card-title {
+  margin: 0 0 14px;
+  font-size: 15px;
+}
+.event-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.event-status {
+  font-size: 13px;
+  font-weight: 600;
+}
+.event-content {
+  font-size: 13px;
+  color: #606266;
+  margin-top: 2px;
+}
+.event-operator {
+  font-size: 12px;
+  color: #c0c4cc;
+  margin-top: 2px;
+}
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.option-role {
+  color: #909399;
+  font-size: 12px;
+}
+.option-note {
+  color: #c0c4cc;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+</style>

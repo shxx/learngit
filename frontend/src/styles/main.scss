@@ -1,0 +1,58 @@
+/* 全局基础样式（FE1-01 布局基线；组件级样式在各 SFC 内） */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family:
+    -apple-system,
+    BlinkMacSystemFont,
+    'Helvetica Neue',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  font-size: 14px;
+  color: #303133;
+  background: #f5f7fa;
+}
+
+a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* v-permission.disable 置灰兜底样式（指令内已加 class） */
+.v-permission-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 脱敏字段展示（后端返回 "***"，前端原样渲染不做还原） */
+.masked-text {
+  color: #c0c4cc;
+  letter-spacing: 2px;
+}
+
+.page-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  min-height: 200px;
+}
+
+.page-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}

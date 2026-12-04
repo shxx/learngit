@@ -1,0 +1,39 @@
+{
+  "name": "hotel-store-ledger-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "酒店门店台账管理系统 前端（Vue3 + TS + Element Plus，权限元数据驱动渲染，OpenAPI 契约驱动 Mock）",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit -p tsconfig.app.json && vite build",
+    "preview": "vite preview",
+    "gen:api": "node scripts/generate-api.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "axios": "^1.7.9",
+    "element-plus": "^2.9.3",
+    "pinia": "^2.3.1",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "@vue/test-utils": "^2.4.0",
+    "jsdom": "^26.0.0",
+    "sass": "^1.83.4",
+    "typescript": "~5.7.3",
+    "vite": "^6.0.7",
+    "vitest": "^3.0.2",
+    "vue-tsc": "^2.2.0",
+    "yaml": "^2.7.0"
+  }
+}
