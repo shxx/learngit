@@ -45,6 +45,8 @@ export class ApiError extends Error {
   data: unknown
   traceId?: string
   httpStatus?: number
+  /** 非 2xx 响应体携带的契约错误码（拦截器透传，供处置层区分 40101/40103 等） */
+  envelopeCode?: number
   /** 网络层错误（无响应/超时）时为 true */
   networkError: boolean
 
@@ -54,6 +56,7 @@ export class ApiError extends Error {
     data?: unknown
     traceId?: string
     httpStatus?: number
+    envelopeCode?: number
     networkError?: boolean
   }) {
     super(args.message)
@@ -63,6 +66,7 @@ export class ApiError extends Error {
     this.data = args.data ?? {}
     this.traceId = args.traceId
     this.httpStatus = args.httpStatus
+    this.envelopeCode = args.envelopeCode
     this.networkError = args.networkError ?? false
   }
 

@@ -2,7 +2,7 @@
  * HTTP 基座：axios 实例 + 统一 request + 逐码段错误处理（契约《接口鉴权与通用错误码规范 v1.0》§3.3）。
  *
  * 处置矩阵（前端行为）：
- * - 40101/40103/40106 → 清本地会话，跳转对应登录通道（内部 SSO / 外部短信）
+ * - 40101/40103/40106（含无信封裸 HTTP 401）→ 清本地会话并自动跳转登录页（携带回跳地址）
  * - 40104            → 停留 MFA 页提示重新输入（错误抛给页面渲染）
  * - 40301/40302/40306 → 提示无权限，不重试；40302 不暴露目标资源信息
  * - 40303/40304/40305 → 展示 message 原文；页面依据错误码禁用对应操作按钮
@@ -24,6 +24,8 @@ import { ApiError, type ApiEnvelope } from './types'
 import { ERROR_CODES } from './error-codes'
 import { useAuthStore } from '@/stores/auth'
 import { newIdempotencyKey, newTraceId } from '@/utils/ids'
+// http 层在组件上下文之外发起跳转，直接用路由实例（仅运行期调用，无循环依赖风险）
+import router from '@/router'
 
 const BASE_ADMIN = import.meta.env.VITE_ADMIN_BASE || '/api/admin'
 const BASE_OPEN = import.meta.env.VITE_OPEN_BASE || '/open-api'
@@ -68,6 +70,8 @@ http.interceptors.response.use(
     const status = error?.response?.status
     const traceId = error?.response?.data?.trace_id
     const serverMessage = error?.response?.data?.message as string | undefined
+    // 契约错误以非 2xx HTTP 状态承载时，透传信封码供处置层区分（如 40101/40103）
+    const envelopeCode = typeof error?.response?.data?.code === 'number' ? (error.response.data.code as number) : undefined
     if (error.code === 'ECONNABORTED') {
       notifyOnce(`net-${Date.now() % 10000}`, '请求超时，请检查网络后重试', 'error')
       return Promise.reject(new ApiError({ code: -1, message: '请求超时，请检查网络后重试', networkError: true, httpStatus: undefined, traceId }))
@@ -83,6 +87,7 @@ http.interceptors.response.use(
         networkError: true,
         httpStatus: status,
         traceId,
+        envelopeCode,
       }),
     )
   },
@@ -98,6 +103,23 @@ function notifyOnce(key: string, message: string, type: 'error' | 'warning' | 'i
   ElMessage({ message, type, duration: type === 'error' ? 4000 : 3000, grouping: false })
 }
 
+/** 登录态失效自动跳登录页：携带当前地址供重新登录后回跳；已在登录页时不重复跳转 */
+function redirectToLogin() {
+  const current = router.currentRoute.value
+  if (current.name === 'login') return
+  // 初始导航未完成时（启动期权限拉取即 401）currentRoute 仍是 START，改用地址栏真实位置
+  const redirect = current.name ? current.fullPath : `${window.location.pathname}${window.location.search}`
+  void router.push({ name: 'login', query: { redirect } })
+}
+
+/** 登录态失效统一处置（信封码与裸 401 共用）：清 hsl.session → 提示 → 跳登录页 */
+function disposeAuthExpired(reason: 'expired' | 'frozen', toastKey: string, message: string) {
+  const auth = useAuthStore()
+  auth.forceLogout(reason)
+  notifyOnce(toastKey, message, 'error')
+  redirectToLogin()
+}
+
 // ---- 逐码段错误处理（规范 §3.3）。返回 true 表示已做全局处置 ----
 async function handleSegment(
   err: ApiError,
@@ -110,9 +132,8 @@ async function handleSegment(
   const segment = defErr?.segment
   switch (segment) {
     case 'auth-expired': {
-      // 40101/40103/40106：清本地会话并跳转对应登录通道；携带原因与目标路由
-      auth.forceLogout(err.code === 40103 ? 'frozen' : 'expired')
-      notifyOnce(`auth-${err.code}`, defErr.message, 'error')
+      // 40101/40103/40106：清本地会话并自动跳转登录页（携带回跳地址与失效原因）
+      disposeAuthExpired(err.code === 40103 ? 'frozen' : 'expired', `auth-${err.code}`, defErr.message)
       return true
     }
     case 'mfa':
@@ -164,6 +185,7 @@ async function handleSegment(
       // 50301：跳登录页 SSO 故障态（仅本地账号+MFA 兜底入口）
       auth.forceLogout('sso-down')
       notifyOnce('50301', err.message || defErr.message, 'warning')
+      redirectToLogin()
       return true
     default:
       // 未登记错误码 / 5xx：统一兜底提示
@@ -200,6 +222,12 @@ export async function request<T>(opts: RequestOptions): Promise<T> {
     }
 
     if (err) {
+      // HTTP 401（契约 40101/40103/40106 以非 2xx 承载，或网关层裸 401）：登录态失效统一处置
+      if (err.httpStatus === 401) {
+        const env = err.envelopeCode
+        const def = env ? ERROR_CODES[env] : undefined
+        disposeAuthExpired(env === 40103 ? 'frozen' : 'expired', `auth-${env ?? 'raw401'}`, def?.message ?? ERROR_CODES[40101].message)
+      }
       // 网络层错误（无信封）：非限流码，直接抛出
       throw err
     }
