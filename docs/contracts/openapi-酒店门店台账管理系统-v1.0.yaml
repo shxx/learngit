@@ -1,0 +1,4895 @@
+openapi: 3.0.3
+info:
+  title: 酒店门店台账管理系统 API
+  version: 1.0.0
+  description: |
+    酒店门店台账管理系统 OpenAPI 3.0.3 规范，由契约三件套 v1.0（API 接口文档、API 接口出入参字段明细、接口鉴权与通用错误码规范，均为 2026-12-04 评审冻结稿）导出，作为 M0 开发基线。
+
+    - 字段命名、类型、必填与枚举以《API 接口出入参字段明细 v1.0》为准；模块分组与接口清单以《API 接口文档 v1.0》为准；鉴权通道与错误码以《接口鉴权与通用错误码规范 v1.0》为准。
+    - 覆盖字段明细文档全部 112 个接口（16.6 双入口计 1、17.9 双方法各计 1）；其中 17.9 同时定义 POST 与 GET 两种方法（+1），16.6 同时定义 admin 与 open-api 两个入口路径（+1），故本文件共 114 个 operation。
+    - 响应统一信封 {code, message, data, trace_id}，code=0 成功；业务错误码共 33 个（含预留未启用 40105/40915），统一以 default 错误响应挂载。
+    - admin-app 基础路径 {{ADMIN_BASE}}/v1，本文件落地为 /api/admin/v1/...；open-api 基础路径 {{OPEN_BASE}}/v1，落地为 /open-api/v1/...；Webhook 出站投递（15.13）目标为下游应用 webhook_url，本文件以占位路径 /webhooks/event-delivery 描述其请求契约。
+    - 敏感字段（🔒）：admin 端未授权返回 "***"；open-api 端未授权字段不返回（字段过滤而非报错）。
+    - 全部 admin 写接口支持 header Idempotency-Key（UUID，24h 内同键重放返回首次结果）。
+    - ★ 标记字段为关键字段：建档后修改须走变更审批（/change-requests）；门店状态机合法边与前置校验以字段明细附录 A.4 为准。
+servers:
+  - url: http://localhost:8080
+    description: 本地占位服务根。admin-app 部署单元对应 {{ADMIN_BASE}}（前缀 /api/admin），open-api 分发网关对应 {{OPEN_BASE}}（前缀 /open-api），与契约文档 1.1 部署表一致。
+tags:
+  - name: 认证与权限（AUTH）
+    description: 登录（本地+MFA、SSO、外部短信）、注销、权限元数据与账号/角色管理（字段明细 §1）
+  - name: 组织与HR同步（ORG）
+    description: 组织树维护、门店划转与 HR 同步冲突处理（字段明细 §2）
+  - name: 字典管理（DIC）
+    description: brand/business_mode/city/business_area/star_level/license_type/contract_type/ext_system 等字典项维护，仅总部管理员（字段明细 §3）
+  - name: 门店档案（STORE）
+    description: 门店多条件检索、查重预检、建档存草稿、详情、非关键字段直改与逻辑删除发起（字段明细 §4）
+  - name: 外部编码映射（MAP）
+    description: 门店与外部系统（PMS/CRS/FIN/FRANCHISE 等）编码映射维护（字段明细 §5）
+  - name: 附件（ATT）
+    description: 附件魔数校验上传与短时效签名下载（字段明细 §6）
+  - name: 证照台账（LIC）
+    description: 证照登记/换证/作废/更正与临期清单，状态由系统自动计算（字段明细 §7）
+  - name: 合同台账（CON）
+    description: 合同检索/新增/详情/按年度租金与临期清单（字段明细 §8）
+  - name: 生命周期与状态机（LIF）
+    description: 合法流转选项、状态流转（DIRECT/APPROVAL）、生命周期事件与合规异常标记（字段明细 §9）
+  - name: 变更单与审批（APP）
+    description: 审批工作台、变更单提交/详情/通过/驳回/撤回/委托（字段明细 §10）
+  - name: 批量导入（IMP）
+    description: 两段式导入：模板下载、上传预校验、结果查询、错误清单下载、确认入库（字段明细 §11）
+  - name: 查询与导出（QRY）
+    description: 列配置、Excel 导出、全局搜索、工作台汇总与数据质量报表（字段明细 §12）
+  - name: 通知（NTF）
+    description: 站内通知列表与标记已读（字段明细 §13）
+  - name: 审计（AUD）
+    description: 操作日志、字段级变更快照与门店变更时间轴；审计不可篡改，无 UPDATE/DELETE 接口（字段明细 §14）
+  - name: 主数据分发-接入管理（OAPI）
+    description: admin 侧接入应用（api-apps）管理、调用日志与死信清单（字段明细 §15.1~15.6）
+  - name: 主数据分发-开放查询（open-api）
+    description: open-api 侧 HMAC 鉴权只读查询与事件补偿拉取（字段明细 §15.7~15.12），未授权字段不返回
+  - name: 主数据分发-Webhook出站
+    description: 本系统→下游应用 webhook_url 的出站事件投递契约（字段明细 §15.13，Outbox 模式）
+  - name: 对账与差异反馈（REC）
+    description: 下游快照上报（API/文件）、对账任务、差异清单/报表与差异反馈单闭环（字段明细 §16）
+  - name: 历史数据迁移（MIG）
+    description: 迁移批次、人工裁决、双签、整体生效、对账与切换/回滚；批次状态机 8 枚举（字段明细 §17）
+security:
+  - bearerInternal: []
+paths:
+  /api/admin/v1/auth/login:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 内部本地账号登录（匿名）
+      description: '权限：匿名。本地受控账号密码登录；密码错误→40102，冻结账号→40103。本地账号强制 MFA，返回的 login_token 仅用于 1.2 第二步。用例 AUTH-01/02/03。'
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account, password]
+              properties:
+                account: { type: string, description: 本地受控账号 }
+                password: { type: string, description: '密码；错误→40102；冻结账号→40103' }
+      responses:
+        '200':
+          description: 登录第一步成功，需继续 MFA 校验
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          login_token: { type: string, description: 临时凭证，仅用于 MFA 第二步 }
+                          mfa_required: { type: boolean, description: 恒 true（本地账号强制 MFA） }
+                          user: { $ref: '#/components/schemas/UserInfo' }
+                          expires_in: { type: integer, description: login_token 有效秒数 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/mfa:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: MFA 校验完成登录（持 login_token）
+      description: '权限：持 1.1 返回的 login_token（body 凭证）。动态码错误/过期→40104。用例 AUTH-04。'
+      operationId: verifyMfa
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login_token, mfa_code]
+              properties:
+                login_token: { type: string, description: 1.1 返回的临时凭证 }
+                mfa_code: { type: string, description: 6 位数字动态码；错误→40104 }
+      responses:
+        '200':
+          description: MFA 校验通过，签发业务访问 token
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token: { type: string, description: 业务访问 token }
+                          expires_in: { type: integer, description: token 有效秒数 }
+                          user: { $ref: '#/components/schemas/UserInfo' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/sso/login:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: SSO 登录入口（匿名，302 跳转集团 IdP）
+      description: '权限：匿名。SSO 故障→50301，无绕过路径。协议 [待确认 D-05]。用例 AUTH-05。'
+      operationId: ssoLogin
+      security: []
+      parameters:
+        - name: redirect_url
+          in: query
+          required: false
+          schema: { type: string }
+          description: 登录成功后前端回跳地址（白名单校验）
+      responses:
+        '302':
+          description: 跳转集团 IdP（无 JSON body）
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/sso/callback:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: SSO 回调（匿名，IdP 回跳）
+      description: '权限：匿名（IdP 回跳）。断言无效→40101 [评审确认]。'
+      operationId: ssoCallback
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+          description: IdP 授权码
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+          description: 防 CSRF 状态串
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token: { type: string, description: 业务访问 token }
+                          expires_in: { type: integer, description: 有效秒数 }
+                          user: { $ref: '#/components/schemas/UserInfo' }
+                          redirect_url: { type: string, description: 前端回跳地址 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/logout:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 注销
+      description: '权限：Bearer-内部/外部任一已登录账号。无 body（token 取自 header）；注销后 token 失效（再访问→40101）。用例 AUTH-06。'
+      operationId: logout
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      responses:
+        '200':
+          description: 注销成功，当前 token 失效
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { type: object, description: 空对象 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/permissions:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: 权限元数据
+      description: '权限：Bearer-内部/外部任一已登录账号。前端路由/按钮以此驱动。用例 AUTH-09/10。'
+      operationId: getPermissions
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      responses:
+        '200':
+          description: 当前账号权限元数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          routes:
+                            type: array
+                            description: 可见路由
+                            items:
+                              type: object
+                              properties:
+                                path: { type: string }
+                                name: { type: string }
+                                permission: { type: string }
+                          buttons:
+                            type: array
+                            description: 按钮级权限码
+                            items: { type: string }
+                          data_scope: { $ref: '#/components/schemas/DataScope' }
+                          field_permissions:
+                            type: object
+                            description: 字段级授权，key 为字段名
+                            additionalProperties:
+                              type: string
+                              enum: [FULL, MASKED, HIDDEN]
+                          roles:
+                            type: array
+                            description: 当前角色编码
+                            items: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/ext-auth/sms-code:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 外部账号短信验证码（匿名）
+      description: '权限：匿名（限流防轰炸，超限→42901）。账号不存在/冻结不提示差异（防枚举）；账号冻结→40103。'
+      operationId: sendSmsCode
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account]
+              properties:
+                account: { type: string, description: 外部账号；不存在/冻结不提示差异（防枚举） }
+      responses:
+        '200':
+          description: 验证码已发送
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          expires_in: { type: integer, description: '验证码有效秒数（建议 300 [待确认]）' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/ext-auth/login:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 外部账号登录（匿名，加盟店短信登录）
+      description: '权限：匿名。短信验证码错误→40102；账号到期→40103 并记审计。外部域 token 与内部域隔离，仅本店最小字段集。用例 AUTH-07/08（AC-26/31）。'
+      operationId: extLogin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account, sms_code]
+              properties:
+                account: { type: string, description: 外部加盟店账号 }
+                sms_code: { type: string, description: '短信验证码；错误→40102；账号到期→40103 并记审计' }
+      responses:
+        '200':
+          description: 外部账号登录成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token: { type: string, description: 外部域 token（与内部域隔离） }
+                          expires_in: { type: integer, description: 有效秒数 }
+                          store_code: { type: string, description: 绑定门店主编码（仅本店） }
+                          account_expire_at: { type: string, format: date-time, description: 账号有效期截止 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/accounts:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: 内部账号列表
+      description: '权限：Bearer-内部，总部管理员（HQ_ADMIN）。外部账号调用→40301（AUTH-11）。'
+      operationId: listAccounts
+      parameters:
+        - name: keyword
+          in: query
+          schema: { type: string }
+          description: 账号/姓名模糊
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, FROZEN] }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 内部账号分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/AccountListItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/accounts/{id}/status:
+    patch:
+      tags: [认证与权限（AUTH）]
+      summary: 账号启停
+      description: '权限：Bearer-内部，总部管理员。变更留痕；冻结即权限回收并使已签发 token 失效（AC-27 联动）。'
+      operationId: setAccountStatus
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [ACTIVE, FROZEN], description: 目标状态 }
+                reason: { type: string, description: 操作原因（留痕） }
+      responses:
+        '200':
+          description: 状态已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          status: { type: string, enum: [ACTIVE, FROZEN] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/accounts/{id}/roles:
+    patch:
+      tags: [认证与权限（AUTH）]
+      summary: 角色分配
+      description: '权限：Bearer-内部，总部管理员。角色 ID 全量覆盖，变更留痕，权限即时跟随。'
+      operationId: assignAccountRoles
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role_ids]
+              properties:
+                role_ids:
+                  type: array
+                  description: 角色 ID 全量覆盖
+                  items: { type: string }
+      responses:
+        '200':
+          description: 角色已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          role_ids:
+                            type: array
+                            items: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/roles:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: 角色列表
+      description: '权限：Bearer-内部，总部管理员。'
+      operationId: listRoles
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 角色分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/RoleListItem' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 新建角色
+      description: '权限：Bearer-内部，总部管理员。角色名称唯一。REGION/CITY 数据范围时 org_ids 必填。'
+      operationId: createRole
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, data_scope_type, function_permissions]
+              properties:
+                name: { type: string, description: 角色名称（唯一） }
+                data_scope_type: { type: string, enum: [ALL, REGION, CITY, STORE] }
+                org_ids:
+                  type: array
+                  description: 授权组织节点（REGION/CITY 时必填）
+                  items: { type: string }
+                function_permissions:
+                  type: array
+                  description: 功能权限码（查看/编辑/审批/导出/字典/删除等）
+                  items: { type: string }
+                field_permissions:
+                  type: object
+                  description: 字段级授权，key 为字段名；缺省按角色模板
+                  additionalProperties:
+                    type: string
+                    enum: [FULL, MASKED, HIDDEN]
+      responses:
+        '201':
+          description: 角色已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/RoleListItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/roles/{id}:
+    patch:
+      tags: [认证与权限（AUTH）]
+      summary: 修改角色
+      description: '权限：Bearer-内部，总部管理员。body 同 1.13 全部可选；权限变更实时生效（≤60s 缓存）。'
+      operationId: updateRole
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, description: 角色名称（唯一） }
+                data_scope_type: { type: string, enum: [ALL, REGION, CITY, STORE] }
+                org_ids:
+                  type: array
+                  items: { type: string }
+                function_permissions:
+                  type: array
+                  items: { type: string }
+                field_permissions:
+                  type: object
+                  additionalProperties:
+                    type: string
+                    enum: [FULL, MASKED, HIDDEN]
+      responses:
+        '200':
+          description: 角色已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/RoleListItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/ext-accounts:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: 外部账号列表
+      description: '权限：Bearer-内部，总部管理员。'
+      operationId: listExtAccounts
+      parameters:
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店过滤
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, FROZEN, EXPIRED] }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 外部账号分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ExtAccountListItem' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 开通外部账号
+      description: '权限：Bearer-内部，总部管理员。绑定门店（仅本店）；有效期到期自动冻结（AC-31）。'
+      operationId: createExtAccount
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_code, name, mobile, expire_at, allowed_fields]
+              properties:
+                store_code: { type: string, description: 绑定门店（仅本店） }
+                name: { type: string, description: 姓名 }
+                mobile: { type: string, description: 手机号，11 位 }
+                expire_at: { type: string, format: date-time, description: 有效期截止（到期自动冻结，AC-31） }
+                allowed_fields:
+                  type: array
+                  description: 最小字段集白名单
+                  items: { type: string }
+      responses:
+        '201':
+          description: 外部账号已开通
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          account: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/ext-accounts/{id}:
+    patch:
+      tags: [认证与权限（AUTH）]
+      summary: 外部账号冻结/续期
+      description: '权限：Bearer-内部，总部管理员。冻结/续期即时生效；AUTH-08 联动。'
+      operationId: updateExtAccount
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expire_at: { type: string, format: date-time, description: 有效期截止（续期） }
+                status: { type: string, enum: [ACTIVE, FROZEN] }
+                allowed_fields:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: 外部账号已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExtAccountListItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/orgs:
+    get:
+      tags: [组织与HR同步（ORG）]
+      summary: 组织树查询
+      description: '权限：Bearer-内部/外部任一已登录账号。树按数据范围（org_path）裁剪。用例 ORG-02。'
+      operationId: listOrgs
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - name: tree
+          in: query
+          schema: { type: boolean, default: true }
+          description: 默认 true，返回三级树
+      responses:
+        '200':
+          description: 组织节点数组（树形）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/OrgNode' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [组织与HR同步（ORG）]
+      summary: 创建组织节点
+      description: '权限：Bearer-内部，总部管理员。最多三级、不成环，违反→40001。用例 ORG-01/03。'
+      operationId: createOrg
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [parent_id, name, level]
+              properties:
+                parent_id: { type: string, description: 父节点（创建大区时为根） }
+                name: { type: string, description: 名称 }
+                level: { type: string, enum: [REGION, CITY, STORE], description: 'REGION / CITY / STORE；最多三级、不成环，违反→40001' }
+      responses:
+        '200':
+          description: 组织节点已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          org_path: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/orgs/{id}:
+    patch:
+      tags: [组织与HR同步（ORG）]
+      summary: 修改组织节点
+      description: '权限：Bearer-内部，总部管理员。留痕。'
+      operationId: updateOrg
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, description: 名称 }
+      responses:
+        '200':
+          description: 节点已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          name: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [组织与HR同步（ORG）]
+      summary: 删除组织节点
+      description: '权限：Bearer-内部，总部管理员。下挂门店→40910「请先移出门店」。用例 ORG-06。'
+      operationId: deleteOrg
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 节点已删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { type: object, description: 空对象 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/orgs/transfer-store:
+    post:
+      tags: [组织与HR同步（ORG）]
+      summary: 门店划转
+      description: '权限：Bearer-内部，总部管理员。权限即时跟随新归属；门店版本 +1。用例 ORG-04（AC-25）。'
+      operationId: transferStore
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_code, to_org_id, reason]
+              properties:
+                store_code: { type: string, description: 门店主编码 }
+                to_org_id: { type: string, description: 目标城市节点 }
+                reason: { type: string, description: 划转原因（留痕） }
+      responses:
+        '200':
+          description: 划转完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          store_code: { type: string, description: 门店主编码（不变） }
+                          org_path: { type: string, description: 级联更新后的组织路径 }
+                          version: { type: integer, description: 门店版本 +1 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/hr/sync-conflicts:
+    get:
+      tags: [组织与HR同步（ORG）]
+      summary: HR 同步冲突清单
+      description: '权限：Bearer-内部，总部管理员。用例 ORG-05。'
+      operationId: listHrSyncConflicts
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, RESOLVED] }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 冲突条目分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/HrSyncConflictItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/hr/sync:
+    post:
+      tags: [组织与HR同步（ORG）]
+      summary: 手动触发 HR 同步
+      description: '权限：Bearer-内部，总部管理员。每日 Job 自动执行；离职差集自动冻结＋在途审批转交（AC-27，AUTH-12）。'
+      operationId: triggerHrSync
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 同步任务已触发
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          sync_id: { type: string }
+                          status: { type: string, enum: [RUNNING, DONE, FAILED] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/dicts/{type}/items:
+    get:
+      tags: [字典管理（DIC）]
+      summary: 字典项列表
+      description: '权限：Bearer-内部/外部任一已登录账号（字典全局共享）。字典类型 type ∈ brand / business_mode / city / business_area / star_level / license_type / contract_type / ext_system [待确认：字典冻结 D-03]。用例 DIC-01。'
+      operationId: listDictItems
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - $ref: '#/components/parameters/DictTypePath'
+        - name: include_disabled
+          in: query
+          schema: { type: boolean, default: false }
+          description: 默认 false 仅启用项
+      responses:
+        '200':
+          description: 字典项数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/DictItem' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [字典管理（DIC）]
+      summary: 新增字典项
+      description: '权限：Bearer-内部，总部管理员（否则 40301）。编码重复→40909。缓存失效后其他会话可见。用例 DIC-02/03/05。'
+      operationId: createDictItem
+      parameters:
+        - $ref: '#/components/parameters/DictTypePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name]
+              properties:
+                code: { type: string, description: '编码；重复→40909' }
+                name: { type: string, description: 名称 }
+                sort: { type: integer, description: 排序号 }
+                extra: { type: object, description: '扩展属性（同 3.1），如 license_type 含 {is_core, conditional, region}' }
+      responses:
+        '200':
+          description: 字典项已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DictItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/dicts/{type}/items/{id}:
+    patch:
+      tags: [字典管理（DIC）]
+      summary: 修改/停用字典项
+      description: '权限：Bearer-内部，总部管理员（否则 40301）。停用后不可新选，存量引用展示不受影响。用例 DIC-04。'
+      operationId: updateDictItem
+      parameters:
+        - $ref: '#/components/parameters/DictTypePath'
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                sort: { type: integer }
+                status: { type: string, enum: [ENABLED, DISABLED] }
+      responses:
+        '200':
+          description: 字典项已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DictItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores:
+    get:
+      tags: [门店档案（STORE）]
+      summary: 门店多条件检索
+      description: '权限：Bearer-内部/外部（门店可见角色）。从库查询；数据范围自动过滤并返回 data_scope。外部账号仅本店。用例 STORE-15/16、QRY-01/02/08（AC-09）。'
+      operationId: listStores
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - name: keyword
+          in: query
+          schema: { type: string }
+          description: 编码/名称/地址模糊
+        - name: code
+          in: query
+          schema: { type: string }
+          description: 主编码精确
+        - name: name
+          in: query
+          schema: { type: string }
+          description: 名称模糊
+        - name: brand
+          in: query
+          schema: { type: string }
+          description: 品牌 [字典]
+        - name: business_mode
+          in: query
+          schema: { $ref: '#/components/schemas/BusinessMode' }
+        - name: region_org_id
+          in: query
+          schema: { type: string }
+          description: 大区节点
+        - name: city_org_id
+          in: query
+          schema: { type: string }
+          description: 城市节点
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/StoreStatus' }
+        - name: license_status
+          in: query
+          schema: { $ref: '#/components/schemas/LicenseStatusEnum' }
+          description: 存在该状态证照的门店
+        - name: contract_expiry_from
+          in: query
+          schema: { type: string, format: date }
+          description: 合同到期区间起
+        - name: contract_expiry_to
+          in: query
+          schema: { type: string, format: date }
+          description: 合同到期区间止
+        - name: compliance_tag
+          in: query
+          schema: { type: string, enum: [LICENSE_EXPIRED, LICENSE_MISSING, LICENSE_RENEWING, CONTRACT_EXPIRED_NO_RENEWAL] }
+        - name: sort
+          in: query
+          schema: { type: string }
+          description: 'sort=`field,asc|desc`，白名单校验，非法→40001'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 门店分页列表（附数据范围说明）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              data_scope:
+                                allOf:
+                                  - $ref: '#/components/schemas/DataScope'
+                                  - type: object
+                                    properties:
+                                      description: { type: string, description: 范围告知文案 }
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/StoreListItem' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [门店档案（STORE）]
+      summary: 门店建档 / 存草稿
+      description: '权限：Bearer-内部，建档权限角色（HQ_ADMIN/REGION_OPS/CITY_OPS [评审确认]）。★关键字段建档后修改走审批；校验失败→40001（field_errors 逐字段定位）；并发同名同址→40901；查重命中未确认→40917。draft=true 时为草稿：不生成主编码、不执行完整必填（契约决定，产品确认）。用例 STORE-01~07（AC-01/02）。'
+      operationId: createStore
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, brand_code, business_mode, region_org_id, city_org_id, management_company, province, city, district, address, room_count, star_level, manager_name, manager_phone, owner_name, license_no, credit_code]
+              properties:
+                name: { type: string, description: '★门店名称' }
+                brand_code: { type: string, description: '★品牌 [字典]' }
+                business_mode: { $ref: '#/components/schemas/BusinessMode' }
+                region_org_id: { type: string, description: '★大区节点' }
+                city_org_id: { type: string, description: '★城市节点' }
+                management_company: { type: string, description: '★管理公司' }
+                province: { type: string, description: '省 [字典]' }
+                city: { type: string, description: '市 [字典]' }
+                district: { type: string, description: '区县 [字典]' }
+                address: { type: string, description: '★详细地址' }
+                longitude: { type: number, description: 经度（地图选点 P1） }
+                latitude: { type: number, description: 纬度 }
+                business_area: { type: string, description: '商圈 [字典]' }
+                building_area: { type: number, description: 建筑面积 ㎡，≥0 }
+                room_count: { type: integer, description: '★客房数，>0' }
+                meeting_room_count: { type: integer, description: 会议室数，≥0 }
+                parking_count: { type: integer, description: 停车位，≥0 }
+                opening_date: { type: string, format: date, description: 开业日期 }
+                star_level: { type: string, description: '星级/档次 [字典]' }
+                customer_segment: { type: string, description: 客群定位 }
+                listing_date: { type: string, format: date, description: 挂牌日期 }
+                manager_name: { type: string, description: 店长姓名 }
+                manager_phone: { type: string, description: '🔒店长电话，11 位数字' }
+                owner_name: { type: string, description: '★业主名称' }
+                owner_phone: { type: string, description: '★🔒业主联系方式' }
+                owner_id_no: { type: string, description: '🔒业主证件号（加密存储）' }
+                bank_account: { type: string, description: '🔒银行账号（加密存储）[待确认字段字典]' }
+                license_no: { type: string, description: 营业执照号 }
+                credit_code: { type: string, description: 统一社会信用代码，18 位格式校验 }
+                draft: { type: boolean, description: 'true=草稿：不生成主编码、不执行完整必填（契约决定，产品确认）' }
+                dup_confirmed: { type: boolean, description: '查重命中时必填 true（勾选「已核实非重复」），否则 40917' }
+                confirm_remark: { type: string, description: 'dup_confirmed=true 时必填，核实说明写入审计' }
+      responses:
+        '201':
+          description: 建档成功（草稿时 code 为 null）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          code: { type: string, nullable: true, description: '主编码（建议 MD+8 位序列 [待确认 10.1 #2]；draft=true 时为 null）' }
+                          version: { type: integer, description: '固定 1' }
+                          status: { $ref: '#/components/schemas/StoreStatus' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/duplicate-check:
+    post:
+      tags: [门店档案（STORE）]
+      summary: 门店查重预检
+      description: '权限：Bearer-内部，建档权限角色。口径：地址+品牌+客房数相似度（阈值 [待确认]）。用例 STORE-05（AC-02）。'
+      operationId: checkStoreDuplicate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, brand_code, room_count]
+              properties:
+                address: { type: string, description: 详细地址 }
+                brand_code: { type: string, description: '品牌 [字典]' }
+                room_count: { type: integer, description: 客房数 }
+                name: { type: string, description: 名称（辅助相似判断） }
+      responses:
+        '200':
+          description: 查重结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          hit: { type: boolean, description: 是否命中相似 }
+                          similar_stores:
+                            type: array
+                            description: 命中时提示「检测到 N 条相似门店，请核实是否重复建档」
+                            items: { $ref: '#/components/schemas/SimilarStore' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}:
+    get:
+      tags: [门店档案（STORE）]
+      summary: 门店详情
+      description: '权限：Bearer-内部/外部（门店可见角色，外部=本店最小字段集）。不存在→40401；越权→40302。敏感字段未授权返回 "***"。用例 STORE-14、QRY-04（AC-10）。'
+      operationId: getStoreDetail
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 门店详情全字段
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StoreDetail' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [门店档案（STORE）]
+      summary: 门店非关键字段直改
+      description: '权限：Bearer-内部（STORE_MANAGER 本店非关键 / CITY_OPS 及以上 / HQ_ADMIN [评审确认]）。主编码修改→40001；★关键字段→40916；已关闭门店历史字段→40305。至少一项字段；清单随字典冻结 [待确认]。字段快照留痕。用例 STORE-08/09/10、LIF-07。'
+      operationId: updateStore
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                business_area: { type: string, description: '商圈 [字典]' }
+                building_area: { type: number, description: 建筑面积 }
+                meeting_room_count: { type: integer, description: 会议室数 }
+                parking_count: { type: integer, description: 停车位 }
+                longitude: { type: number, description: 经度 }
+                latitude: { type: number, description: 纬度 }
+                star_level: { type: string, description: '星级 [字典]' }
+                customer_segment: { type: string, description: 客群定位 }
+                manager_name: { type: string, description: 店长姓名 }
+                manager_phone: { type: string, description: '🔒店长电话，11 位' }
+                license_no: { type: string, description: 营业执照号 }
+                credit_code: { type: string, description: '信用代码，18 位' }
+                opening_date: { type: string, format: date, description: 开业日期 }
+                listing_date: { type: string, format: date, description: 挂牌日期 }
+      responses:
+        '200':
+          description: 直改成功，门店版本 +1
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          version: { type: integer, description: '门店版本（+1）' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/logic-delete:
+    post:
+      tags: [门店档案（STORE）]
+      summary: 门店逻辑删除发起
+      description: '权限：Bearer-内部，仅总部管理员。生成 LOGIC_DELETE 变更单走审批；审批通过后列表不可见，审计/历史保留，无物理删除。用例 STORE-11/12。'
+      operationId: initiateStoreLogicDelete
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, description: 删除原因 }
+      responses:
+        '200':
+          description: 已生成逻辑删除变更单
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          change_request_id: { type: string, description: LOGIC_DELETE 变更单号；审批通过后列表不可见，审计/历史保留，无物理删除 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/ext-mappings:
+    get:
+      tags: [外部编码映射（MAP）]
+      summary: 门店映射列表
+      description: '权限：Bearer-内部，门店可见角色；越权→40302。'
+      operationId: listStoreExtMappings
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 映射数组
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/ExtMapping' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [外部编码映射（MAP）]
+      summary: 新增映射
+      description: '权限：Bearer-内部，HQ_ADMIN/CITY_OPS 及以上 [评审确认]。外部系统未配置→40001；外部编码被占用→40902（data.occupied_store_code 返回占用门店）。用例 MAP-01/02/03/06（AC-14）。'
+      operationId: createStoreExtMapping
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [system_code, ext_code]
+              properties:
+                system_code: { type: string, description: '外部系统 [字典 ext_system：PMS/CRS/FIN/FRANCHISE 等]；未配置→40001' }
+                ext_code: { type: string, description: '外部编码（同系统内全局唯一）；被占用→40902' }
+      responses:
+        '201':
+          description: 映射已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExtMapping' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/ext-mappings/{id}:
+    patch:
+      tags: [外部编码映射（MAP）]
+      summary: 修改映射
+      description: '权限：Bearer-内部，同 5.2 [评审确认]。reason 必填留痕；外部编码被占用→40902。用例 MAP-04。'
+      operationId: updateExtMapping
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ext_code, reason]
+              properties:
+                ext_code: { type: string, description: 外部编码 }
+                reason: { type: string, description: 修改原因（留痕） }
+      responses:
+        '200':
+          description: 映射已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExtMapping' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [外部编码映射（MAP）]
+      summary: 删除映射
+      description: '权限：Bearer-内部，同 5.2 [评审确认]。reason（query）必填；逻辑删除，历史保留。用例 MAP-05。'
+      operationId: deleteExtMapping
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: reason
+          in: query
+          required: true
+          schema: { type: string }
+          description: 删除原因（留痕）
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 映射已逻辑删除
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { type: object, description: 空对象 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/attachments:
+    post:
+      tags: [附件（ATT）]
+      summary: 附件上传（multipart）
+      description: '权限：Bearer-内部，有对应业务单据编辑权限的登录账号 [评审确认]。≤10MB；按内容魔数校验（非扩展名）；白名单 pdf/jpg/png/xlsx/docx [待确认]；违反→40001「文件类型不支持或超过 10MB」。用例 ATT-01/02/03。'
+      operationId: uploadAttachment
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, biz_type]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: '≤10MB；魔数校验；白名单 pdf/jpg/png/xlsx/docx [待确认]'
+                biz_type: { type: string, enum: [license, contract, change_request, other], description: 业务类型 }
+                biz_id: { type: string, description: 关联单据 ID（可后补） }
+      responses:
+        '200':
+          description: 附件已上传
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttachmentInfo' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/attachments/{id}/download-url:
+    get:
+      tags: [附件（ATT）]
+      summary: 附件签名下载地址
+      description: '权限：Bearer-内部，附件关联业务对象的数据权限；无权限→40302。每次下载写审计。用例 ATT-04/05/06。'
+      operationId: getAttachmentDownloadUrl
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 短时效签名 URL
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          url: { type: string, description: 'OSS 私有桶短时效签名 URL（默认 5 分钟 [待确认]）' }
+                          expires_at: { type: string, format: date-time, description: URL 失效时间 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/licenses:
+    get:
+      tags: [证照台账（LIC）]
+      summary: 门店证照列表
+      description: '权限：Bearer-内部，门店可见角色。用例 LIC-01~03 后置查询、LIC-07~09 状态核对。status 由系统自动计算，不可人工修改。'
+      operationId: listStoreLicenses
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/LicenseStatusEnum' }
+        - name: include_history
+          in: query
+          schema: { type: boolean, default: false }
+          description: 默认 false（仅活跃+近期历史）；true 返回全部历史记录
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 证照记录分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/LicenseRecord' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [证照台账（LIC）]
+      summary: 登记证照（新增直接生效）
+      description: '权限：Bearer-内部，门店店长（本店）/城市运营及以上/法务。type_code 未配置→40001；同店同类型已有活跃记录→40903「该门店已存在有效营业执照，请走换证流程」（DB 活跃唯一约束）。FIXED 须填 valid_from/valid_to 且止≥起；PERMANENT 置空；ANNUAL 必填 next_inspection_date。用例 LIC-01~06（AC-19）。'
+      operationId: createLicense
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type_code, license_no, issuing_authority, issue_date, validity_mode]
+              properties:
+                type_code: { type: string, description: '证照类型 [字典 license_type]；未配置→40001' }
+                license_no: { type: string, description: 证照编号 }
+                issuing_authority: { type: string, description: 发证机关 }
+                issue_date: { type: string, format: date, description: 发证日期 }
+                validity_mode: { $ref: '#/components/schemas/ValidityMode' }
+                valid_from: { type: string, format: date, description: '有效期起；FIXED 必填' }
+                valid_to: { type: string, format: date, nullable: true, description: '有效期止；FIXED 必填且≥起（倒置→40001）；PERMANENT 必须置空' }
+                next_inspection_date: { type: string, format: date, nullable: true, description: '下次年检日期；ANNUAL 必填' }
+                attachment_ids:
+                  type: array
+                  description: 附件 ID（先经 6.1 上传）
+                  items: { type: string }
+      responses:
+        '201':
+          description: 证照已登记生效
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/LicenseRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/licenses/renewal:
+    post:
+      tags: [证照台账（LIC）]
+      summary: 发起换证变更单
+      description: '权限：Bearer-内部，同 7.2。生成 LICENSE_RENEWAL 变更单（作旧+新证同单，LICENSE 字段集锁）；在途期间旧证仍活跃、renewal_in_progress=true；审批通过同一事务旧证置 REVOKED、新证生效（AC-20）；驳回旧证恢复原状态。用例 LIC-07/08/09（AC-20；修正原型 D-02）。'
+      operationId: initiateLicenseRenewal
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_license_id, new_license, reason]
+              properties:
+                old_license_id: { type: string, description: 待作废的旧证 ID（须为该店活跃记录） }
+                new_license: { $ref: '#/components/schemas/LicenseUpsert' }
+                reason: { type: string, description: 换证原因 }
+                attachment_ids:
+                  type: array
+                  description: 变更单证明材料
+                  items: { type: string }
+      responses:
+        '200':
+          description: 换证变更单已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          change_request_id: { type: string, description: 换证变更单号（后续走 10.4 approve / 10.5 reject） }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/licenses/{id}/revoke:
+    post:
+      tags: [证照台账（LIC）]
+      summary: 证照作废发起
+      description: '权限：Bearer-内部，法务/城市运营及以上。依据 PRD 4.6 审批范围「证照作废」；生成 LICENSE_REVOKE 变更单，审批通过后证照置 REVOKED。用例未覆盖（API 文档 §7.2）。'
+      operationId: initiateLicenseRevoke
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, description: 作废原因 }
+                attachment_ids:
+                  type: array
+                  description: 证明材料
+                  items: { type: string }
+      responses:
+        '200':
+          description: 作废变更单已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          change_request_id: { type: string, description: LICENSE_REVOKE 变更单号；审批通过后证照置 REVOKED }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/licenses/{id}:
+    patch:
+      tags: [证照台账（LIC）]
+      summary: 证照信息更正
+      description: '权限：Bearer-内部，同 7.2。仅非状态字段；关键更正（有效期）走 LICENSE 字段集变更单 [评审确认粒度]；请求携带 status→40001「证照状态由系统自动计算，不可人工修改」。用例 LIC-12。'
+      operationId: updateLicense
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                license_no: { type: string, description: 编号更正 }
+                issuing_authority: { type: string, description: 发证机关更正 }
+                issue_date: { type: string, format: date, description: 发证日期更正 }
+                attachment_ids:
+                  type: array
+                  description: 附件替换
+                  items: { type: string }
+      responses:
+        '200':
+          description: 证照信息已更正
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/LicenseRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/licenses/expiring:
+    get:
+      tags: [证照台账（LIC）]
+      summary: 证照临期清单（90 天窗）
+      description: '权限：Bearer-内部，按数据范围过滤。PERMANENT 不在列；年检类按下次年检日计算，逾期→EXPIRED 计入合规异常；证照过期→门店打 LICENSE_EXPIRED 标记，状态机状态不变（AC-06）。用例 LIC-10/11/13（AC-05/06）。'
+      operationId: listExpiringLicenses
+      parameters:
+        - name: days
+          in: query
+          schema: { type: integer, default: 90 }
+          description: 临期窗口，默认 90
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店筛选
+        - name: type_code
+          in: query
+          schema: { type: string }
+          description: 按证照类型筛选
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 临期证照分页列表（附门店名称）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items:
+                                  allOf:
+                                    - $ref: '#/components/schemas/LicenseRecord'
+                                    - type: object
+                                      properties:
+                                        store_name: { type: string, description: 门店名称（列表展示用） }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/contracts:
+    get:
+      tags: [合同台账（CON）]
+      summary: 合同检索
+      description: '权限：Bearer-内部，按数据范围过滤；租金按角色脱敏（财务/法务/管理员明文，其他角色 "***"）。用例未覆盖（API 文档 §7.2）。'
+      operationId: listContracts
+      parameters:
+        - name: keyword
+          in: query
+          schema: { type: string }
+          description: 合同编号/签约主体模糊匹配
+        - name: type
+          in: query
+          schema: { $ref: '#/components/schemas/ContractType' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, TERMINATED, RENEWED] }
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店筛选
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 合同分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ContractRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/contracts:
+    get:
+      tags: [合同台账（CON）]
+      summary: 门店合同列表
+      description: '权限：Bearer-内部，门店可见角色。用例 CON-08/10 查询入口。'
+      operationId: listStoreContracts
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - name: status
+          in: query
+          schema: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, TERMINATED, RENEWED] }
+      responses:
+        '200':
+          description: 门店合同分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ContractRecord' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [合同台账（CON）]
+      summary: 新增合同
+      description: '权限：Bearer-内部，法务/城市运营及以上。合同编号全局唯一（重复→40909）；止<起→40001；同店区间重叠且未填 overlap_remark→40908（AC-32）；无附件允许保存（attachment_missing=true）。合同关键金额后续修改走 CONTRACT 字段集变更单。用例 CON-01~06/09（AC-32）。'
+      operationId: createContract
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [contract_no, type, party_a, party_b, start_date, end_date, amount_type, rent_amount]
+              properties:
+                contract_no: { type: string, description: '合同编号，全局唯一；重复→40909' }
+                type: { $ref: '#/components/schemas/ContractType' }
+                party_a: { type: string, description: 签约主体 }
+                party_b: { type: string, description: 对方主体 }
+                start_date: { type: string, format: date, description: 合同起 }
+                end_date: { type: string, format: date, description: '合同止；倒置→40001' }
+                amount_type: { type: string, enum: [RENT, FRANCHISE_FEE], description: 金额类型 }
+                rent_amount: { type: number, description: '🔒首期金额（>0）；财务/法务/管理员明文' }
+                escalation: { $ref: '#/components/schemas/EscalationClause' }
+                overlap_remark: { type: string, description: '与同店既有合同区间重叠时必填；缺失→40908（AC-32）；填写后可保存并留痕' }
+                attachment_ids:
+                  type: array
+                  description: 无附件允许保存，attachment_missing=true
+                  items: { type: string }
+      responses:
+        '201':
+          description: 合同已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContractRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/contracts/{id}:
+    get:
+      tags: [合同台账（CON）]
+      summary: 合同详情
+      description: '权限：Bearer-内部，按数据范围；租金脱敏。不存在→40401。用例 CON-08/10。'
+      operationId: getContractDetail
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 合同全字段详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ContractRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/contracts/{id}/rent-schedule:
+    get:
+      tags: [合同台账（CON）]
+      summary: 按年度租金查询
+      description: '权限：Bearer-内部，财务/法务/管理员（金额授权）；未授权金额返回 "***"。按结构化递增计算（如首期×(1+5%)^n，基准 FIRST_PERIOD/LAST_PERIOD 语义不同）。用例 CON-07（AC-21）。'
+      operationId: getRentSchedule
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: year
+          in: query
+          schema: { type: integer }
+          description: 指定年度（如 2027）；缺省返回逐年列表
+      responses:
+        '200':
+          description: 逐年租金列表（或指定年度金额）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          schedule:
+                            type: array
+                            description: 逐年列表
+                            items:
+                              type: object
+                              properties:
+                                year: { type: integer }
+                                amount: { type: number, description: '🔒该年金额；未授权角色 "***"' }
+                          requested_year: { type: integer, nullable: true, description: 指定 year 时回显 }
+                          amount: { type: number, nullable: true, description: '🔒指定 year 时该年金额；未授权角色 "***"' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/contracts/expiring:
+    get:
+      tags: [合同台账（CON）]
+      summary: 合同临期清单（180/90/30 天）
+      description: '权限：Bearer-内部，按数据范围过滤。按 days_left 进入对应区间；status 自动计算不可人工改。用例 CON-10/11。'
+      operationId: listExpiringContracts
+      parameters:
+        - name: bucket
+          in: query
+          schema: { type: string, enum: ['180', '90', '30'] }
+          description: 剩余天数区间；缺省返回全部临期
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店筛选
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 临期合同分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ContractRecord' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/status-options:
+    get:
+      tags: [生命周期与状态机（LIF）]
+      summary: 合法流转选项（前端下拉数据源）
+      description: '权限：Bearer-内部，门店可见角色。仅 PRD 4.5 状态机边（原型 D-01 多出的 7 条边不出现）；route=DIRECT 直接流转 / APPROVAL 强审批（营业中→闭店中、闭店中→已关闭、重开、→已终止）。用例未覆盖（API 文档 §7.2）。'
+      operationId: getStoreStatusOptions
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 当前状态与合法下一状态列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          current_status: { $ref: '#/components/schemas/StoreStatus' }
+                          targets:
+                            type: array
+                            description: 合法下一状态列表
+                            items: { $ref: '#/components/schemas/StatusOption' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/status-transitions:
+    post:
+      tags: [生命周期与状态机（LIF）]
+      summary: 门店状态流转
+      description: '权限：Bearer-internal，DIRECT 按 9.1 required_role（店长不可，角色不足→40301）；APPROVAL 生成 STATUS 字段集变更单（未通过前状态不变；生效时刻主库重跑前置校验 40907）。非法边→40906（返回 allowed_targets）；TERMINATED 终态任意流转→40906。进 OPEN 前置校验：核心证照齐全且在有效期内、合同生效（已到期不算）、客房数已填；不满足→40907 返回 missing_items[]。用例 LIF-01/02/03/04/05/06/09/10（AC-07/08/13；修正原型 D-01/D-04/D-06）。'
+      operationId: createStoreStatusTransition
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_status, reason, effective_date]
+              properties:
+                to_status: { $ref: '#/components/schemas/StoreStatus' }
+                reason: { type: string, description: '变更原因；缺失→40001' }
+                effective_date: { type: string, format: date, description: 生效日期 }
+      responses:
+        '200':
+          description: DIRECT 直接流转成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          version: { type: integer, description: 流转后门店版本（+1） }
+                          event_id: { type: string, description: 生命周期事件 ID }
+        '201':
+          description: APPROVAL 分支，变更单已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          change_request_id: { type: string, description: STATUS 字段集变更单号；未通过前状态不变；生效时刻主库重跑前置校验（40907） }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/lifecycle-events:
+    get:
+      tags: [生命周期与状态机（LIF）]
+      summary: 生命周期时间轴
+      description: '权限：Bearer-内部，门店可见角色。时间倒序；无删除接口（事件不可删除）。用例 LIF-11。'
+      operationId: listLifecycleEvents
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围止
+        - name: type
+          in: query
+          schema: { type: string }
+          description: 事件类型（STATUS_CHANGE / REMARK 等）
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 生命周期事件分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/LifecycleEvent' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [生命周期与状态机（LIF）]
+      summary: 追加事件/备注
+      description: '权限：Bearer-内部，门店可见角色；已关闭门店允许追加（PRD 4.5 规则 5），历史业务字段仍只读（40305）。type 固定 REMARK（状态变更只能走 9.2）。用例 LIF-08。'
+      operationId: createLifecycleEvent
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, content]
+              properties:
+                type: { type: string, enum: [REMARK], description: 固定 REMARK（状态变更只能走 9.2） }
+                content: { type: string, description: 备注内容 }
+      responses:
+        '201':
+          description: 事件已追加
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/LifecycleEvent' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/tags:
+    get:
+      tags: [生命周期与状态机（LIF）]
+      summary: 门店合规异常标记
+      description: '权限：Bearer-内部，门店可见角色。标记与状态机正交，可多标记并存。用例 LIF-12（AC-06）。'
+      operationId: getStoreTags
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 合规异常标记列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          tags:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                code: { type: string, enum: [LICENSE_EXPIRED, LICENSE_MISSING, LICENSE_RENEWING, CONTRACT_EXPIRED_NO_RENEWAL], description: 合规异常标记编码 }
+                                label: { type: string, description: 中文标签 }
+                                since: { type: string, format: date-time, description: 标记产生时间 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests:
+    get:
+      tags: [变更单与审批（APP）]
+      summary: 审批工作台列表
+      description: '权限：Bearer-内部，按 box 视图与数据范围。用例 APP-13。'
+      operationId: listChangeRequests
+      parameters:
+        - name: box
+          in: query
+          required: true
+          schema: { type: string, enum: [todo, done, mine] }
+          description: todo 待办 / done 已办 / mine 我发起
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/ChangeRequestStatus' }
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店筛选
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 变更单摘要分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ChangeRequestSummary' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      tags: [变更单与审批（APP）]
+      summary: 提交变更单
+      description: '权限：Bearer-内部，按字段集编辑权限。同字段集在途→40904「该字段集有未完成变更单」。审批人解析（门店变更→城市运营、城市→大区、跨区→总部；无匹配兜底上级、最终兜底总部管理员），结果快照到 approver_chain；多层级字段同单按最高层级审批不拆单；换牌/管理方变更改 brand_code/management_company 等归属字段，主编码不变、不新建档案（STORE-13）。before 由服务端按 base_version 取快照，不接受客户端传入。用例 APP-01/02/03/10、STORE-13（AC-03/15）。'
+      operationId: submitChangeRequest
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [store_code, field_set, reason]
+              properties:
+                store_code: { type: string, description: 门店主编码 }
+                field_set: { $ref: '#/components/schemas/FieldSet' }
+                change_type: { type: string, enum: [FIELD, LICENSE_RENEWAL, LICENSE_REVOKE, STATUS, LOGIC_DELETE], description: '默认 FIELD；LICENSE_RENEWAL/LICENSE_REVOKE 走 7.3/7.4，STATUS 走 9.2，LOGIC_DELETE 走 4.6' }
+                items:
+                  type: array
+                  description: FIELD 类必填；字段级变更项
+                  items: { $ref: '#/components/schemas/ChangeRequestItem' }
+                reason: { type: string, description: 整单原因 }
+                attachment_ids:
+                  type: array
+                  description: 证明材料附件
+                  items: { type: string }
+      responses:
+        '201':
+          description: 变更单已提交
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 变更单号 }
+                          base_version: { type: integer, description: 提交时门店版本快照（生效时比对，不一致→40905） }
+                          approver: { $ref: '#/components/schemas/ApproverRef' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests/{id}:
+    get:
+      tags: [变更单与审批（APP）]
+      summary: 变更单详情
+      description: '权限：Bearer-内部，发起人/审批人/管理员/审计；越权→40302。用例 APP-14。'
+      operationId: getChangeRequestDetail
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 变更单全字段详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ChangeRequestDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests/{id}/approve:
+    post:
+      tags: [变更单与审批（APP）]
+      summary: 审批通过
+      description: '权限：Bearer-内部，当前审批人；自审→40303；72h 升级后原审批人→40304。生效事务（同库同事务）：base_version 比对（不一致→40905，单据置 CONFLICT「冲突待重提」，锁保留）→状态类主库重跑前置校验（40907）→字段写回/换证原子作旧+新/状态流转→version+1→审计快照→outbox 事件。用例 APP-04/05/09/12、LIF-06、LIC-08（AC-03/04/16/18/20）。'
+      operationId: approveChangeRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                opinion: { type: string, description: 审批意见 }
+      responses:
+        '200':
+          description: 审批通过并生效
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          store_version: { type: integer, description: 生效后门店版本 }
+                          event_id: { type: string, description: outbox 事件 ID（下游可经 15.12 拉取） }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests/{id}/reject:
+    post:
+      tags: [变更单与审批（APP）]
+      summary: 驳回
+      description: '权限：Bearer-内部，当前审批人（同 10.4 限制）。原档案不变；换证单驳回旧证恢复原状态；释放字段集锁；通知发起人。驳回原因缺失→40001。用例 APP-06、LIC-09。'
+      operationId: rejectChangeRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, description: '驳回原因；缺失→40001' }
+      responses:
+        '200':
+          description: 变更单已驳回
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 单号 }
+                          status: { type: string, enum: [REJECTED] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests/{id}/withdraw:
+    post:
+      tags: [变更单与审批（APP）]
+      summary: 撤回变更单
+      description: '权限：Bearer-内部，仅发起人且审批人处理前；他人→40301。单据 WITHDRAWN 作废，不产生变更，释放字段集锁。无 body。用例 APP-07。'
+      operationId: withdrawChangeRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 变更单已撤回
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 单号 }
+                          status: { type: string, enum: [WITHDRAWN] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/change-requests/{id}/delegate:
+    post:
+      tags: [变更单与审批（APP）]
+      summary: 委托/改派
+      description: '权限：Bearer-内部，当前审批人（委托）/管理员（改派）。新审批人待办可见、原审批人待办移除、approver_chain 追加 DELEGATED 留痕；审批人离职由 HR 同步自动转交上级（TRANSFERRED，AC-17）；to_user_id 权限校验不通过→40001。超时机制为 Job（48h 提醒/72h 升级收权），无独立接口。用例 APP-08/11（AC-17）。'
+      operationId: delegateChangeRequest
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to_user_id]
+              properties:
+                to_user_id: { type: string, description: '新审批人；校验同权限，否则 40001' }
+                reason: { type: string, description: 委托原因 }
+      responses:
+        '200':
+          description: 已委托/改派
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 单号 }
+                          approver: { $ref: '#/components/schemas/ApproverRef' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/import/template:
+    get:
+      tags: [批量导入（IMP）]
+      summary: 导入模板下载
+      description: '权限：Bearer-内部，导入权限角色。xlsx 文件流（非 JSON 信封）；列与字段字典一致，字典冻结（D-03）后回填列清单。用例 IMP-10。'
+      operationId: downloadImportTemplate
+      responses:
+        '200':
+          description: xlsx 模板文件流（非 JSON 信封）
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/import/batches:
+    post:
+      tags: [批量导入（IMP）]
+      summary: 上传＋预校验（multipart，两段式第一步）
+      description: '权限：Bearer-内部，总部管理员/授权导入角色。xlsx ≤20MB 且 ≤5000 行，超限→40001「单次最多 5000 行」；模板列缺失/错位→40002「模板格式不正确，请下载最新模板」。大文件异步校验（VALIDATING）。用例 IMP-01/02/06/07/08（AC-11）。'
+      operationId: uploadImportBatch
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 'xlsx；≤20MB 且 ≤5000 行，超限→40001'
+      responses:
+        '200':
+          description: 预校验结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ImportBatchResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/import/batches/{id}:
+    get:
+      tags: [批量导入（IMP）]
+      summary: 校验结果查询（轮询）
+      description: '权限：Bearer-内部，批次发起人/管理员；越权→40302。用例未覆盖（API 文档 §7.2）。'
+      operationId: getImportBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 校验结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ImportBatchResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/import/batches/{id}/error-report:
+    get:
+      tags: [批量导入（IMP）]
+      summary: 错误清单下载
+      description: '权限：Bearer-内部，同 11.3。CSV 文件流（非 JSON 信封），列：行号 / 字段 / 错误原因。用例未覆盖（API 文档 §7.2）。'
+      operationId: downloadImportErrorReport
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: CSV 错误清单文件流（非 JSON 信封）
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/import/batches/{id}/confirm:
+    post:
+      tags: [批量导入（IMP）]
+      summary: 确认入库（两段式第二步）
+      description: '权限：Bearer-内部，批次发起人/管理员。校验结果超 24h→40912「校验结果已过期，请重新上传」；存在失败行且未跳过→40911 整批不入库；skip_failed=true 时跳过行留痕 [产品口径待确认，PRD 4.7「可配置跳过」]。通过→整批事务入库，生成批次号，批次级留痕；导入建档不逐单走审批，关键字段后续变更仍走变更单。用例 IMP-03/04/05/09（AC-11）。'
+      operationId: confirmImportBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skip_failed:
+                  type: boolean
+                  default: false
+                  description: '默认 false；存在失败行且未跳过→40911 整批不入库；true 时跳过行留痕'
+      responses:
+        '200':
+          description: 入库完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          batch_no: { type: string, description: 入库批次号 }
+                          imported_rows: { type: integer, description: 实际入库行数 }
+                          skipped_rows: { type: integer, description: '跳过行数（skip_failed=true 时）' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/column-config:
+    get:
+      tags: [查询与导出（QRY）]
+      summary: 列配置读取
+      description: '权限：Bearer-内部/外部，登录用户（按用户持久化）。用例 QRY-03。'
+      operationId: getColumnConfig
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - name: view
+          in: query
+          required: true
+          schema: { type: string }
+          description: 视图标识，如 stores
+      responses:
+        '200':
+          description: 列配置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          columns:
+                            type: array
+                            items: { $ref: '#/components/schemas/ColumnConfigEntry' }
+        default: { $ref: '#/components/responses/Error' }
+    put:
+      tags: [查询与导出（QRY）]
+      summary: 列配置保存
+      description: '权限：Bearer-内部/外部，登录用户。field 须在视图列白名单内，否则 40001。用例 QRY-03。'
+      operationId: saveColumnConfig
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [view, columns]
+              properties:
+                view: { type: string, description: 视图标识 }
+                columns:
+                  type: array
+                  description: 'field 须在视图列白名单内'
+                  items: { $ref: '#/components/schemas/ColumnConfigEntry' }
+      responses:
+        '200':
+          description: 保存后的配置（再次读取一致）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          columns:
+                            type: array
+                            items: { $ref: '#/components/schemas/ColumnConfigEntry' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/exports/stores:
+    post:
+      tags: [查询与导出（QRY）]
+      summary: 导出门店 Excel
+      description: '权限：Bearer-内部，导出权限角色＋数据范围（外部账号禁导出→40301）。结果 >5 万行→40001 提示缩小范围（异步导出 P1）；列固定，未授权敏感列输出 "***" 而非跳列；导出审计（人/时间/条件/条数/是否含敏感字段）。响应为 xlsx 文件流（非 JSON 信封）。用例 QRY-05/06/07/09（AC-12；修正原型 D-07）。'
+      operationId: exportStores
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filters:
+                  type: object
+                  description: 与 4.1 门店检索条件一致
+                  properties:
+                    keyword: { type: string, description: 编码/名称/地址模糊 }
+                    code: { type: string, description: 主编码精确 }
+                    name: { type: string, description: 名称模糊 }
+                    brand: { type: string, description: '品牌 [字典]' }
+                    business_mode: { $ref: '#/components/schemas/BusinessMode' }
+                    region_org_id: { type: string, description: 大区节点 }
+                    city_org_id: { type: string, description: 城市节点 }
+                    status: { $ref: '#/components/schemas/StoreStatus' }
+                    license_status: { $ref: '#/components/schemas/LicenseStatusEnum' }
+                    contract_expiry_from: { type: string, format: date, description: 合同到期区间起 }
+                    contract_expiry_to: { type: string, format: date, description: 合同到期区间止 }
+                    compliance_tag: { type: string, description: 合规异常标记（同 4.1） }
+                columns:
+                  type: array
+                  description: 导出列；缺省按用户列配置（12.1）
+                  items: { type: string }
+      responses:
+        '200':
+          description: xlsx 文件流（非 JSON 信封）；行数与条件一致，敏感列按角色 "***"
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/search:
+    get:
+      tags: [查询与导出（QRY）]
+      summary: 全局搜索
+      description: '权限：Bearer-内部/外部，登录用户，受数据范围过滤。每类 ≤8 条；元素字段为建议最小集 [评审确认]。用例未覆盖（API 文档 §7.2，WBS FE2-11）。'
+      operationId: globalSearch
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema: { type: string }
+          description: 跨实体关键词（门店编码/名称、证照编号、变更单号）
+      responses:
+        '200':
+          description: 跨实体搜索结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/SearchResults' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/dashboard/summary:
+    get:
+      tags: [查询与导出（QRY）]
+      summary: 工作台汇总
+      description: '权限：Bearer-内部/外部，登录用户，受数据范围过滤。用例未覆盖（API 文档 §7.2，WBS FE3-03）。'
+      operationId: getDashboardSummary
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      responses:
+        '200':
+          description: 工作台汇总数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DashboardSummary' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/quality/report:
+    get:
+      tags: [查询与导出（QRY）]
+      summary: 数据质量报表
+      description: '权限：Bearer-内部，总部管理员/审计（否则 40301）。范围=全量或数据范围 [评审确认]。用例未覆盖（API 文档 §7.2，PRD 4.7 规则 5）。'
+      operationId: getQualityReport
+      responses:
+        '200':
+          description: 数据质量报表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/QualityReport' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/notifications:
+    get:
+      tags: [通知（NTF）]
+      summary: 通知列表
+      description: '权限：Bearer-内部/外部，登录用户（仅本人）。P0 站内＋邮件；邮件故障→站内兜底，失败进补发队列（内部机制，无接口；NTF-03）。用例 NTF-01、APP-15。'
+      operationId: listNotifications
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - name: read
+          in: query
+          schema: { type: boolean }
+          description: 已读/未读筛选
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 通知分页列表（附未读总数）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              unread_count: { type: integer, description: 未读总数 }
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/Notification' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/notifications/{id}/read:
+    post:
+      tags: [通知（NTF）]
+      summary: 标记通知已读
+      description: '权限：Bearer-内部/外部，通知本人；他人通知→40302。无 body。用例 NTF-02。'
+      operationId: markNotificationRead
+      security:
+        - bearerInternal: []
+        - bearerExternal: []
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 已标记
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          unread_count: { type: integer, description: 标记后未读总数 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/audit/logs:
+    get:
+      tags: [审计（AUD）]
+      summary: 操作日志查询
+      description: '权限：Bearer-内部，审计/管理员（按数据范围）。审计不可篡改：无 UPDATE/DELETE 接口；DB 应用账号对审计表仅 INSERT/SELECT（AUD-04）；留存 ≥3 年 [待确认 10.2 #11]。越权 40302 自动写 permission_denied。用例 AUD-01/05/06。'
+      operationId: listAuditLogs
+      parameters:
+        - name: type
+          in: query
+          schema: { type: string, enum: [login, create, edit, delete, approve, withdraw, delegate, import, export, permission_change, api_call, permission_denied, account_freeze] }
+        - name: keyword
+          in: query
+          schema: { type: string }
+          description: 操作人/目标模糊
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围止
+        - name: target
+          in: query
+          schema: { type: string }
+          description: 目标对象（门店编码/附件 ID 等）
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 操作日志分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/AuditLog' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/audit/field-snapshots:
+    get:
+      tags: [审计（AUD）]
+      summary: 字段级变更快照
+      description: '权限：Bearer-内部，审计/管理员/门店可见角色（本店）。before/after 中🔒敏感字段按角色脱敏。用例 AUD-02（AC-04）。'
+      operationId: listFieldSnapshots
+      parameters:
+        - name: store_code
+          in: query
+          schema: { type: string }
+          description: 按门店筛选
+        - name: field
+          in: query
+          schema: { type: string }
+          description: 按字段筛选
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围止
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 字段快照分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/FieldSnapshot' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/stores/{code}/timeline:
+    get:
+      tags: [审计（AUD）]
+      summary: 门店变更历史时间轴
+      description: '权限：Bearer-内部，门店可见角色。与详情页同源，按时间/类型筛选；时间倒序。用例 AUD-03。'
+      operationId: getStoreTimeline
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+        - name: type
+          in: query
+          schema: { type: string }
+          description: 事件类型（STATUS_CHANGE / REMARK / FIELD_CHANGE 等）
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围止
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 变更历史分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/LifecycleEvent' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/api-apps:
+    post:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 创建接入应用
+      description: '权限：Bearer-内部，总部管理员。client_secret 仅创建时返回一次，此后不可查（重置走 15.4）。用例 OAPI-01。'
+      operationId: createApiApp
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, authorized_field_sets]
+              properties:
+                name: { type: string, description: 应用名称（如 PMS） }
+                authorized_field_sets:
+                  type: array
+                  description: 授权字段集（如 BASIC_PROFILE / STATUS / LICENSE_SUMMARY / CONTRACT_SUMMARY [清单评审冻结]）
+                  items: { type: string }
+                data_scope: { $ref: '#/components/schemas/OpenDataScope' }
+                webhook_url: { type: string, description: 事件投递地址（HTTPS） }
+                rate_limit_qps: { type: integer, description: '应用限流，默认 50 [待确认]' }
+      responses:
+        '201':
+          description: 应用已创建（secret 仅此一次返回）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 应用 ID }
+                          client_id: { type: string, description: 应用凭证 ID }
+                          client_secret: { type: string, description: 仅创建时返回一次，此后不可查（重置走 15.4） }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 接入应用列表
+      description: '权限：Bearer-内部，总部管理员。列表不回显 client_secret。'
+      operationId: listApiApps
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 接入应用分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ApiApp' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/api-apps/{id}:
+    patch:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 修改接入配置
+      description: '权限：Bearer-内部，总部管理员。配置即时生效：后续查询仅返回授权字段；停用→后续签名 40106。响应不含 client_secret。用例 OAPI-02/05。'
+      operationId: updateApiApp
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                authorized_field_sets:
+                  type: array
+                  items: { type: string }
+                  description: 授权字段集
+                data_scope: { $ref: '#/components/schemas/OpenDataScope' }
+                webhook_url: { type: string, description: 投递地址 }
+                status: { type: string, enum: [ENABLED, DISABLED] }
+                rate_limit_qps: { type: integer, description: 限流值 }
+      responses:
+        '200':
+          description: 配置已更新
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ApiApp' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/api-apps/{id}/reset-secret:
+    post:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 重置接入应用凭证
+      description: '权限：Bearer-内部，总部管理员。新 secret 仅此一次返回；旧值即时失效（再调用→40106）。无 body。用例 OAPI-01 补充断言。'
+      operationId: resetApiAppSecret
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 凭证已重置
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          client_secret: { type: string, description: 新 secret（仅此一次返回）；旧值即时失效 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/api-apps/{id}/call-logs:
+    get:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 应用调用日志
+      description: '权限：Bearer-内部，总部管理员/审计。记录谁/何时/查了哪些门店/结果。用例 OAPI-14。'
+      operationId: listApiAppCallLogs
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间范围止
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 调用日志分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ApiCallLog' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/api-apps/{id}/dead-letters:
+    get:
+      tags: [主数据分发-接入管理（OAPI）]
+      summary: 应用死信清单
+      description: '权限：Bearer-内部，总部管理员。投递失败重试 5 次后进死信＋告警。用例 OAPI-16。'
+      operationId: listApiAppDeadLetters
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 死信分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/DeadLetter' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/stores/{code}:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 按主编码查询门店（open-api）
+      description: '鉴权：HMAC 三头（X-Client-Id/X-Timestamp/X-Signature，算法见鉴权规范附录 A）。返回 Store 授权字段子集——仅返回 authorized_field_sets 内字段，未授权字段不出现（字段过滤）；🔒字段须显式授权；不存在→40401；签名/凭证→40106。用例 OAPI-03/04/05/06/07（AC-22 基础）。'
+      operationId: openGetStoreByCode
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 门店授权字段子集
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/OpenStoreProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/stores:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 按外部编码查询门店（open-api）
+      description: '鉴权：HMAC。映射命中 0 或 1 条；元素字段为 Store 授权子集（仅返回授权字段）。用例 OAPI-08。'
+      operationId: openFindStoreByExtCode
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - name: ext_system
+          in: query
+          required: true
+          schema: { type: string }
+          description: 外部系统编码 [字典 ext_system]（如 PMS）
+        - name: ext_code
+          in: query
+          required: true
+          schema: { type: string }
+          description: 外部编码
+      responses:
+        '200':
+          description: 命中门店授权子集列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          list:
+                            type: array
+                            description: 映射命中 0 或 1 条
+                            items: { $ref: '#/components/schemas/OpenStoreProfile' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/stores/changes:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 门店增量查询（≤7 天窗，open-api）
+      description: '鉴权：HMAC。时间窗跨度 >7 天→40001「时间跨度超限，请分批查询」。data 为 15.7 候选全集的授权子集。用例 OAPI-09/10（AC-22）。'
+      operationId: openListStoreChanges
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          description: 增量窗起
+        - name: to
+          in: query
+          required: true
+          schema: { type: string, format: date-time }
+          description: '增量窗止；跨度 >7 天→40001'
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: 游标（上页 next_cursor）
+      responses:
+        '200':
+          description: 增量变更列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/StoreChangePage' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/snapshots:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 门店批量快照（open-api）
+      description: '鉴权：HMAC。游标分页（limit 上限 [评审确认]）；供下游初始化与全量对账；snapshot_version 为快照基线版本号（全量对账基准）。用例 OAPI-11。'
+      operationId: openListSnapshots
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - name: brand
+          in: query
+          schema: { type: string }
+          description: 品牌筛选
+        - name: city
+          in: query
+          schema: { type: string }
+          description: 城市筛选
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/StoreStatus' }
+        - name: cursor
+          in: query
+          schema: { type: string }
+          description: 游标
+        - name: limit
+          in: query
+          schema: { type: integer }
+          description: 单页条数（上限 [评审确认]）
+      responses:
+        '200':
+          description: 快照分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          list:
+                            type: array
+                            items: { $ref: '#/components/schemas/OpenStoreProfile' }
+                          next_cursor: { type: string, nullable: true, description: 下页游标 }
+                          snapshot_version: { type: string, description: 快照基线版本号（全量对账基准） }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/stores/{code}/summary:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 证照/合同状态摘要（open-api，按需授权）
+      description: '鉴权：HMAC＋摘要字段集单独授权；未授权→40306。用例 OAPI-12。'
+      operationId: openGetStoreSummary
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - $ref: '#/components/parameters/StoreCodePath'
+      responses:
+        '200':
+          description: 摘要数据
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          license_summary: { $ref: '#/components/schemas/LicenseSummary' }
+                          contract_summary: { $ref: '#/components/schemas/ContractSummary' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/events:
+    get:
+      tags: [主数据分发-开放查询（open-api）]
+      summary: 事件补偿拉取（≥30 天窗，open-api）
+      description: '鉴权：HMAC。事件保留 ≥30 天；返回 EventEnvelope 列表按 store_version 升序；幂等键 store_code + store_version，下游按序应用、旧版本丢弃、重复幂等。用例 OAPI-15/17（AC-30）。'
+      operationId: openPullEvents
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      parameters:
+        - name: store_id
+          in: query
+          schema: { type: string }
+          description: 按门店筛选（主编码）
+        - name: from_version
+          in: query
+          schema: { type: integer }
+          description: 版本区间起
+        - name: to_version
+          in: query
+          schema: { type: integer }
+          description: 版本区间止
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间窗起（事件保留 ≥30 天）
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 时间窗止
+      responses:
+        '200':
+          description: 事件列表（按 store_version 升序）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          events:
+                            type: array
+                            items: { $ref: '#/components/schemas/EventEnvelope' }
+        default: { $ref: '#/components/responses/Error' }
+  /webhooks/event-delivery:
+    post:
+      tags: [主数据分发-Webhook出站]
+      summary: Webhook 事件投递（出站契约占位路径）
+      description: |
+        出站投递契约（本系统→下游应用 webhook_url；OpenAPI 3.0 无顶层 webhooks，故以占位路径描述请求契约）。生效事务内写 outbox，worker 异步投递；成功判定 HTTP 2xx；失败指数退避重试 5 次（建议 1/5/15/60/300 分钟 [待确认]）→死信＋告警；单应用故障不影响其他下游；迁移期抑制变更事件（suppress_events），切换发 migration.baseline、回滚发 migration.rollback。下游按 store_code + store_version 幂等（version 单调，乱序/重复投递容忍）。用例 OAPI-16/17、MIG-06/10/12（AC-22/30）。
+      operationId: deliverWebhookEvent
+      security:
+        - webhookSignature: []
+      parameters:
+        - name: X-Event-Id
+          in: header
+          required: true
+          schema: { type: string }
+          description: 事件 ID（下游幂等去重）
+        - name: X-Timestamp
+          in: header
+          required: true
+          schema: { type: string }
+          description: 毫秒时间戳
+        - name: X-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: 'HEX(HMAC-SHA256(client_secret, body))'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventEnvelope' }
+      responses:
+        '200':
+          description: 下游接收成功（HTTP 2xx 即判定成功）
+        default:
+          description: 非 2xx 触发重试（5 次）后进死信
+  /open-api/v1/recon/reports:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 对账上报 API（下游推送）
+      description: '鉴权：HMAC，对账上报授权应用。本系统不主动拉取下游；仅写暂存表，不改档案。比对范围：门店数/名称/状态/地址/房量/外部映射。用例 REC-01。'
+      operationId: submitReconReport
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [report_date, mode, items]
+              properties:
+                report_date: { type: string, format: date, description: 快照业务日 }
+                mode: { $ref: '#/components/schemas/ReconMode' }
+                items:
+                  type: array
+                  description: 门店快照列表
+                  items:
+                    type: object
+                    required: [store_code, name, status, address, room_count]
+                    properties:
+                      store_code: { type: string, description: 门店主编码 }
+                      name: { type: string, description: 下游侧门店名称 }
+                      status: { $ref: '#/components/schemas/StoreStatus' }
+                      address: { type: string, description: 下游侧地址 }
+                      room_count: { type: integer, description: 下游侧房量 }
+                      ext_mappings:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            system_code: { type: string }
+                            ext_code: { type: string }
+      responses:
+        '200':
+          description: 上报已接收（入暂存表）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ReconReportResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/recon/snapshot-file:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 对账文件模式上报（multipart）
+      description: '鉴权：HMAC（body_hash 按 multipart 原始体计算 [契约确认]）。未接入 API 的下游降级通道；标准模板 CSV/Excel，格式错误逐行报错。用例 REC-02。'
+      operationId: uploadReconSnapshotFile
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, report_date, mode]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 标准模板 CSV/Excel；格式错误逐行报错
+                report_date: { type: string, format: date, description: 快照业务日 }
+                mode: { $ref: '#/components/schemas/ReconMode' }
+      responses:
+        '200':
+          description: 文件上报已接收
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ReconReportResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/recon/jobs:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 触发对账任务
+      description: '权限：Bearer-内部，总部管理员。默认每日增量＋每周全量 Job 自动执行；此为手动补充入口。用例 REC-03/04。'
+      operationId: triggerReconJob
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode]
+              properties:
+                mode: { $ref: '#/components/schemas/ReconMode' }
+                report_id: { type: string, description: 指定上报批次；缺省取最新 }
+      responses:
+        '200':
+          description: 对账任务已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          job_id: { type: string, description: 对账任务 ID }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/recon/diffs:
+    get:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异清单
+      description: '权限：Bearer-内部，总部管理员/下游负责人（按应用）。用例 REC-03（AC-23）。'
+      operationId: listReconDiffs
+      parameters:
+        - name: job_id
+          in: query
+          schema: { type: string }
+          description: 按对账任务筛选
+        - name: app_id
+          in: query
+          schema: { type: string }
+          description: 按下游应用筛选
+        - name: status
+          in: query
+          schema: { type: string, enum: [OPEN, CLOSED] }
+          description: OPEN 未闭环 / CLOSED 已闭环
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 差异分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/ReconDiff' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/recon/summary:
+    get:
+      tags: [对账与差异反馈（REC）]
+      summary: 对账报表
+      description: '权限：Bearer-内部，总部管理员/审计。未接入下游登记「未接入」，不纳入一致性承诺。用例 REC-08/10。'
+      operationId: getReconSummary
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+          description: 统计区间起
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+          description: 统计区间止
+      responses:
+        '200':
+          description: 对账报表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ReconSummary' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/disputes:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异反馈单提交（admin 双入口之一）
+      description: 'admin 页面入口：权限 Bearer-内部（管理员/下游负责人）。16.6 为双入口接口——admin 走 {{ADMIN_BASE}}/v1/disputes（本操作），下游 API 走 {{OPEN_BASE}}/v1/disputes（open-api HMAC，见 /open-api/v1/disputes）；仅写单据。用例 REC-05（AC-23）。'
+      operationId: createDispute
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [diff_id, statement]
+              properties:
+                diff_id: { type: string, description: 关联差异 ID }
+                statement: { type: string, description: 差异陈述（下游认为的正确值与依据） }
+      responses:
+        '201':
+          description: 差异单已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          dispute_id: { type: string, description: 差异单 ID }
+                          status: { type: string, enum: [PENDING] }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异单列表
+      description: '权限：Bearer-内部，管理员/审计。'
+      operationId: listDisputes
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/DisputeStatus' }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 差异单分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/Dispute' }
+        default: { $ref: '#/components/responses/Error' }
+  /open-api/v1/disputes:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异反馈单提交（下游 API 入口）
+      description: '16.6 双入口的 open-api 侧：鉴权 HMAC（授权应用），路径 {{OPEN_BASE}}/v1/disputes；入参/出参与 admin 入口一致，仅写单据。用例 REC-05（AC-23）。'
+      operationId: createDisputeViaOpenApi
+      security:
+        - hmacClientId: []
+          hmacTimestamp: []
+          hmacSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [diff_id, statement]
+              properties:
+                diff_id: { type: string, description: 关联差异 ID }
+                statement: { type: string, description: 差异陈述（下游认为的正确值与依据） }
+      responses:
+        '201':
+          description: 差异单已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          dispute_id: { type: string, description: 差异单 ID }
+                          status: { type: string, enum: [PENDING] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/disputes/{id}:
+    get:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异单详情
+      description: '权限：Bearer-内部，同 16.7＋提交方；越权→40302。'
+      operationId: getDisputeDetail
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 差异单详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DisputeDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/disputes/{id}/resolve:
+    post:
+      tags: [对账与差异反馈（REC）]
+      summary: 差异单核实与闭环
+      description: '权限：Bearer-内部，总部主数据管理员。OURS_ERROR→CORRECTING（关联修正变更单走变更流程修正并发布事件，不直改），修正单生效后 CLOSED；DOWNSTREAM_ERROR→通知下游修正→NOTIFIED→CLOSED；闭环留痕纳入报表；超时未闭环 Job 升级至管理员＋告警（无接口）。用例 REC-06/07/09（AC-23）。'
+      operationId: resolveDispute
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conclusion]
+              properties:
+                conclusion: { type: string, enum: [OURS_ERROR, DOWNSTREAM_ERROR], description: 本系统错误 / 下游错误 }
+                change_request_id: { type: string, description: 'OURS_ERROR 必填；关联修正变更单（走变更流程修正并发布事件，不直改）' }
+                remark: { type: string, description: 核实说明 }
+      responses:
+        '200':
+          description: 核实结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 差异单 ID }
+                          status: { type: string, enum: [CORRECTING, NOTIFIED, CLOSED] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/mapping-template:
+    get:
+      tags: [历史数据迁移（MIG）]
+      summary: 迁移映射模板下载
+      description: '权限：Bearer-内部，总部管理员。模板文件流：旧编码→主编码映射表＋字段映射表；列清单随数据源盘点冻结 [待确认]。用例 MIG-01。'
+      operationId: downloadMigrationMappingTemplate
+      responses:
+        '200':
+          description: 模板文件流（非 JSON 信封）
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 创建迁移批次（multipart）
+      description: '权限：Bearer-内部，总部管理员。file 走 11.2 两段式预校验口径（≤20MB/≤5000 行）；field_mapping 为源列→目标字段映射配置，模板列缺失→40002；映射冲突（一码多店/一店多码）进入裁决清单（17.5），不阻塞其他批次。用例 MIG-01/02。'
+      operationId: createMigrationBatch
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [source_name, file, field_mapping]
+              properties:
+                source_name: { type: string, description: 存量来源名（区域 Excel/旧台账/PMS 导出/财务） }
+                file:
+                  type: string
+                  format: binary
+                  description: 数据文件；走 11.2 两段式预校验口径（≤20MB/≤5000 行）
+                field_mapping:
+                  type: string
+                  description: 字段映射配置（源列→目标字段，JSON 字符串）；模板列缺失→40002
+      responses:
+        '201':
+          description: 批次已创建
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          batch_id: { type: string, description: 批次 ID }
+                          batch_no: { type: string, description: 批次号（MI-yyyy-序列） }
+                          status: { type: string, enum: [VALIDATING] }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [历史数据迁移（MIG）]
+      summary: 迁移批次列表
+      description: '权限：Bearer-内部，总部管理员/审计。批次状态 batch_status 8 枚举；迁移期不发布变更事件（suppress_events=true）。'
+      operationId: listMigrationBatches
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/BatchStatusEnum' }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 批次分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/MigrationBatch' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches/{id}:
+    get:
+      tags: [历史数据迁移（MIG）]
+      summary: 迁移批次详情
+      description: '权限：Bearer-内部，同 17.3；不存在→40401。含预校验行数、裁决数与回滚留痕标记。'
+      operationId: getMigrationBatchDetail
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: 批次详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MigrationBatchDetail' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/adjudications:
+    get:
+      tags: [历史数据迁移（MIG）]
+      summary: 人工裁决清单
+      description: '权限：Bearer-内部，总部管理员。映射冲突（一码对多店/一店对多码）裁决入口。用例 MIG-02。'
+      operationId: listMigrationAdjudications
+      parameters:
+        - name: batch_id
+          in: query
+          schema: { type: string }
+          description: 按批次筛选
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING, RESOLVED] }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: 裁决项分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        allOf:
+                          - $ref: '#/components/schemas/PaginatedList'
+                          - type: object
+                            properties:
+                              list:
+                                type: array
+                                items: { $ref: '#/components/schemas/AdjudicationItem' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/adjudications/{id}:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 裁决提交
+      description: '权限：Bearer-内部，总部管理员。resolution 枚举 [评审确认]；MERGE 必填 target_store_code；裁决结果＋操作人留痕，映射按裁决归并。用例 MIG-03。'
+      operationId: submitAdjudication
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resolution]
+              properties:
+                resolution: { type: string, enum: [MERGE, CREATE_NEW, DISCARD], description: '归并到既有门店 / 确认为新门店 / 剔除该行 [枚举评审确认]' }
+                target_store_code: { type: string, description: MERGE 必填（归并目标主编码） }
+                remark: { type: string, description: 裁决说明 }
+      responses:
+        '200':
+          description: 裁决已提交
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 裁决项 ID }
+                          status: { type: string, enum: [RESOLVED] }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches/{id}/sign-off:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 批次双签
+      description: '权限：Bearer-内部，两位签批人（总部主数据负责人＋业务负责人 [10.3 #16 待确认]）。signers 长度=2 并做角色校验，双签缺一不可；签批记录与批次绑定、可审计；签署完成批次置 SIGNED。用例 MIG-04。'
+      operationId: signOffMigrationBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signers]
+              properties:
+                signers:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  description: 两位签批人 user_id（长度=2，角色校验）
+                  items: { type: string }
+      responses:
+        '200':
+          description: 双签完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, description: 批次 ID }
+                          status: { type: string, enum: [SIGNED] }
+                          sign_offs:
+                            type: array
+                            items: { $ref: '#/components/schemas/SignOff' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches/{id}/confirm:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 批次整体生效
+      description: '权限：Bearer-内部，总部管理员。前置：预校验通过＋已双签，否则→40913（返回 failed_conditions[]）；豁免逐单审批，批次整体生效；事务内事件抑制（不发变更事件）；批次级留痕（批次号/范围/差异摘要/确认人）。无 body。用例 MIG-05/06。'
+      operationId: confirmMigrationBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 批次已生效
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          batch_no: { type: string, description: 批次号 }
+                          imported_rows: { type: integer, description: 生效行数 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/reconcile:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 迁移对账（触发重算）
+      description: '权限：Bearer-内部，总部管理员。17.9 双方法：POST 触发重算，GET 查询最近结果。key_field_rate 仅由对账计算，无任何人工修改接口（修正原型 D-08）；硬约束（编码唯一/一店一档）须 100%，不适用容差。用例 MIG-07（AC-24）。'
+      operationId: reconcileMigration
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [batch_id]
+              properties:
+                batch_id: { type: string, description: 批次 ID }
+      responses:
+        '200':
+          description: 对账结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MigrationReconcileResult' }
+        default: { $ref: '#/components/responses/Error' }
+    get:
+      tags: [历史数据迁移（MIG）]
+      summary: 迁移对账结果查询
+      description: '权限：Bearer-内部，总部管理员。17.9 双方法：GET 查询最近一次对账结果（batch_id 为 query 参数）。用例 MIG-08（AC-24）。'
+      operationId: getMigrationReconcileResult
+      parameters:
+        - name: batch_id
+          in: query
+          required: true
+          schema: { type: string }
+          description: 批次 ID
+      responses:
+        '200':
+          description: 最近对账结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/MigrationReconcileResult' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches/{id}/switch:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 正式切换
+      description: '权限：Bearer-内部，总部管理员＋业务负责人。闸门：已双签＋一致率 100%＋差异 0＋硬约束 100%；未达标→40913 返回 failed_conditions[]。成功：批次 SWITCHED，发布 migration.baseline 事件（全量快照＋baseline_version），下游以快照重建；旧台账只读封存。无 body。用例 MIG-09/10（AC-28）。'
+      operationId: switchMigrationBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 切换完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          batch_no: { type: string, description: 批次号 }
+                          status: { type: string, enum: [SWITCHED] }
+                          baseline_version: { type: string, description: 基线版本号 }
+                          event_id: { type: string, description: migration.baseline 事件 ID }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/migration/batches/{id}/rollback:
+    post:
+      tags: [历史数据迁移（MIG）]
+      summary: 批次回滚
+      description: '权限：Bearer-内部，总部管理员。confirm_batch_no 须手输完整批次号，不符→40914；数据恢复至批次前；批次留痕保留并标记「随批次回滚作废」（不物理删除）；若发生在快照发布后→发布 migration.rollback 补偿事件，通知下游按补偿窗口重新拉取。用例 MIG-11/12（AC-29）。'
+      operationId: rollbackMigrationBatch
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, confirm_batch_no]
+              properties:
+                reason: { type: string, description: 回滚原因 }
+                confirm_batch_no: { type: string, description: 手输完整批次号；不符→40914 }
+      responses:
+        '200':
+          description: 回滚完成
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          batch_no: { type: string, description: 批次号 }
+                          status: { type: string, enum: [ROLLED_BACK] }
+                          rollback_event_id: { type: string, nullable: true, description: migration.rollback 事件 ID（快照未发布时为 null） }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerInternal:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: '通道① Bearer-内部——admin-app 内部域业务 token（Authorization: Bearer <token>）；过期/无效→40101；冻结→40103；SSO（OAuth2/OIDC）签发，本地账号+MFA 兜底。'
+    bearerExternal:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 通道② Bearer-外部——外部加盟店账号域 token（与内部域隔离），短信验证码登录（1.7/1.8）；仅本店最小字段集，禁导出/跨店；账号到期自动冻结（AC-26/31）。
+    hmacClientId:
+      type: apiKey
+      in: header
+      name: X-Client-Id
+      description: 通道③ open-api HMAC 签名之凭证头——应用凭证 ID（与 hmacTimestamp、hmacSignature 三者同时携带）。
+    hmacTimestamp:
+      type: apiKey
+      in: header
+      name: X-Timestamp
+      description: 通道③ open-api HMAC 签名之时间戳头——毫秒时间戳；与服务端偏移 >±5 分钟→40106（防重放）。
+    hmacSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: '通道③ open-api HMAC 签名之签名头——signature = HEX(HMAC-SHA256(client_secret, METHOD + "\n" + PATH + "\n" + timestamp + "\n" + body_hash))，body_hash = SHA256(request_body)（GET 无 body 时空串 SHA256）。签名错误/凭证失效/停用→40106。'
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: 通道④ Webhook 出站签名——本系统向下游 webhook_url 投递事件时携带 X-Event-Id/X-Timestamp/X-Signature，signature = HEX(HMAC-SHA256(client_secret, body))，下游以同一 secret 验签防伪造投递。
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+      description: 页码，从 1 起
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 200, default: 20 }
+      description: 每页条数，1~200 默认 20；超范围页返回空 list＋正确 total
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, format: uuid }
+      description: 幂等键（UUID）；24h 内同键重放返回首次结果（COM-09）；全部 admin 写接口支持
+    StoreCodePath:
+      name: code
+      in: path
+      required: true
+      schema: { type: string }
+      description: 门店主编码
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+      description: 资源 ID（语义随接口：账号/角色/附件/变更单/映射/批次/差异单等）
+    DictTypePath:
+      name: type
+      in: path
+      required: true
+      schema: { type: string, enum: [brand, business_mode, city, business_area, star_level, license_type, contract_type, ext_system] }
+      description: 字典类型 [待确认：字典冻结 D-03]
+  responses:
+    Error:
+      description: |
+        统一错误信封（code=0 之外的全部业务错误）。信封 {code, message, data, trace_id}；业务错误码 5 位、前 3 位＝HTTP 状态码。完整 33 码总表见《接口鉴权与通用错误码规范 v1.0》§5 /《API 接口文档 v1.0》§2：
+        - 40001 参数校验失败（data.field_errors=[{field,reason}] 逐字段定位）；40002 模板格式不正确。
+        - 40101 未认证/token 无效或过期；40102 凭据错误（密码/验证码）；40103 账号已冻结/停用/到期；40104 MFA 校验失败；40106 open-api 签名错误/凭证失效（40105 预留未启用）。
+        - 40301 无功能权限；40302 数据范围越权（写 permission_denied 审计）；40303 自审限制；40304 审批权限已收回（72h 升级）；40305 已关闭门店历史字段只读；40306 open-api 未授权资源/摘要。
+        - 40401 资源不存在（不泄露敏感信息）。
+        - 40901 并发创建冲突（该门店已被他人创建）；40902 外部编码已被占用（data.occupied_store_code）；40903 同类型已存在活跃证照；40904 字段集在途锁；40905 版本冲突；40906 非法状态流转（data.allowed_targets）；40907 前置校验不通过（data.missing_items）；40908 合同区间重叠且未填说明；40909 编码重复；40910 组织节点下挂门店；40911 导入存在失败行整批不入库；40912 校验结果已过期；40913 迁移闸门未达标（data.failed_conditions）；40914 回滚确认批次号不符；40916 关键字段须走变更审批；40917 命中相似门店需确认（data.similar_stores）（40915 预留未启用）。
+        - 42901 触发限流（open-api 默认 50 QPS/应用 [待确认]）；50301 统一登录暂不可用（SSO 故障，无绕过路径）。
+        阻断类响应零副作用：不产生任何数据变更（version 不变、无审计业务写入、无事件）。
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Envelope' }
+  schemas:
+    Envelope:
+      type: object
+      description: 全接口统一响应信封
+      required: [code, message, trace_id]
+      properties:
+        code:
+          type: integer
+          description: 0=成功；业务错误码 5 位、前 3 位＝HTTP 状态（详见 responses.Error 说明）
+        message:
+          type: string
+          description: 提示文案（PRD 已给文案引用原文，其余为建议文案 [评审定稿]）
+        data:
+          nullable: true
+          description: 业务数据；40001 附 field_errors，40902 附 occupied_store_code，40906 附 allowed_targets，40907 附 missing_items，40913 附 failed_conditions，40917 附 similar_stores
+        trace_id:
+          type: string
+          description: 链路追踪 ID
+    PaginatedList:
+      type: object
+      description: 列表接口 data 基础结构 {list, total, page, size}；page 从 1 起，size 1~200 默认 20
+      required: [list, total, page, size]
+      properties:
+        list:
+          type: array
+          items: {}
+        total:
+          type: integer
+          description: 总条数
+        page:
+          type: integer
+          description: 当前页码
+        size:
+          type: integer
+          description: 每页条数
+    UserInfo:
+      type: object
+      description: 用户基础信息 {id, name, roles[]}
+      properties:
+        id: { type: string, description: 用户 ID }
+        name: { type: string, description: 姓名 }
+        roles:
+          type: array
+          description: 角色编码
+          items: { type: string }
+    Operator:
+      type: object
+      description: 操作人 {user_id, name}
+      properties:
+        user_id: { type: string, description: 用户 ID }
+        name: { type: string, description: 姓名 }
+    DataScope:
+      type: object
+      description: 数据范围 {type, org_ids[]}
+      properties:
+        type:
+          type: string
+          enum: [ALL, REGION, CITY, STORE]
+          description: 范围类型
+        org_ids:
+          type: array
+          description: 授权组织节点（REGION/CITY 时）
+          items: { type: string }
+    OpenDataScope:
+      type: object
+      description: open-api 应用数据范围 {brands[], cities[], statuses[]}
+      properties:
+        brands:
+          type: array
+          description: 品牌范围；缺省全量
+          items: { type: string }
+        cities:
+          type: array
+          description: 城市范围
+          items: { type: string }
+        statuses:
+          type: array
+          description: 门店状态范围
+          items: { $ref: '#/components/schemas/StoreStatus' }
+    StoreStatus:
+      type: string
+      description: 门店状态 8 枚举：PREPARING 筹建中 / PENDING_OPEN 待开业 / OPEN 营业中 / RENOVATING 改造中 / SUSPENDED 暂停营业 / CLOSING 闭店中 / CLOSED 已关闭 / TERMINATED 已终止
+      enum: [PREPARING, PENDING_OPEN, OPEN, RENOVATING, SUSPENDED, CLOSING, CLOSED, TERMINATED]
+    BusinessMode:
+      type: string
+      description: 经营模式：DIRECT 直营 / FRANCHISE 加盟 / MANAGED 管理输出
+      enum: [DIRECT, FRANCHISE, MANAGED]
+    LicenseStatusEnum:
+      type: string
+      description: 证照状态（系统自动计算，不可人工修改）：VALID / EXPIRING / EXPIRED / RENEWING / REVOKED
+      enum: [VALID, EXPIRING, EXPIRED, RENEWING, REVOKED]
+    ValidityMode:
+      type: string
+      description: 有效期模式：FIXED 固定期限 / PERMANENT 长期有效 / ANNUAL 年检类
+      enum: [FIXED, PERMANENT, ANNUAL]
+    ContractType:
+      type: string
+      description: 合同类型：LEASE 租赁 / FRANCHISE 加盟 / MANAGE 管理输出 / OTHER 其他 [待确认是否含物业]；[字典 contract_type]
+      enum: [LEASE, FRANCHISE, MANAGE, OTHER]
+    ChangeRequestStatus:
+      type: string
+      description: 变更单状态：PENDING / APPROVED / REJECTED / WITHDRAWN / CONFLICT / CANCELLED
+      enum: [PENDING, APPROVED, REJECTED, WITHDRAWN, CONFLICT, CANCELLED]
+    FieldSet:
+      type: string
+      description: 字段集：BASIC / LICENSE / CONTRACT / STATUS
+      enum: [BASIC, LICENSE, CONTRACT, STATUS]
+    DisputeStatus:
+      type: string
+      description: 差异单状态：PENDING / CORRECTING / NOTIFIED / CLOSED
+      enum: [PENDING, CORRECTING, NOTIFIED, CLOSED]
+    ReconMode:
+      type: string
+      description: 对账模式：DAILY_INCREMENT 每日增量 / WEEKLY_FULL 每周全量
+      enum: [DAILY_INCREMENT, WEEKLY_FULL]
+    BatchStatusEnum:
+      type: string
+      description: 迁移批次状态 8 枚举：VALIDATING 预校验中 / VALIDATED 校验通过 / SIGNED 已双签 / IMPORTED 已生效（并行期）/ PARALLEL 并行中 / SWITCHED 已切换 / ROLLED_BACK 已回滚 / FAILED 失败
+      enum: [VALIDATING, VALIDATED, SIGNED, IMPORTED, PARALLEL, SWITCHED, ROLLED_BACK, FAILED]
+    EventTypeEnum:
+      type: string
+      description: 事件类型 10 枚举
+      enum: [store.created, store.updated, store.status_changed, license.created, license.renewed, license.revoked, contract.created, contract.updated, migration.baseline, migration.rollback]
+    AccountListItem:
+      type: object
+      description: 内部账号列表元素（1.9）
+      properties:
+        id: { type: string, description: 账号 ID }
+        account: { type: string, description: 登录账号 }
+        name: { type: string, description: 姓名 }
+        status: { type: string, enum: [ACTIVE, FROZEN] }
+        roles: { type: array, description: 角色编码, items: { type: string } }
+        org_id: { type: string, description: 归属组织节点 }
+        source: { type: string, enum: [HR, LOCAL], description: HR 同步 / 本地受控 }
+        last_login_at: { type: string, format: date-time, description: 最近登录 }
+    RoleListItem:
+      type: object
+      description: 角色对象（1.12/1.13/1.14 出参）
+      properties:
+        id: { type: string, description: 角色 ID }
+        name: { type: string, description: 角色名称 }
+        data_scope_type: { type: string, enum: [ALL, REGION, CITY, STORE] }
+        org_ids: { type: array, description: 授权组织节点（REGION/CITY 时）, items: { type: string } }
+        function_permissions: { type: array, description: 功能权限码（查看/编辑/审批/导出/字典/删除等）, items: { type: string } }
+        field_permissions:
+          type: object
+          description: '字段级授权 {字段名: FULL/MASKED/HIDDEN}'
+          additionalProperties: { type: string, enum: [FULL, MASKED, HIDDEN] }
+    ExtAccountListItem:
+      type: object
+      description: 外部账号对象（1.15/1.17 出参）
+      properties:
+        id: { type: string, description: 外部账号 ID }
+        account: { type: string, description: 登录账号 }
+        name: { type: string, description: 姓名 }
+        mobile: { type: string, description: '🔒手机号（脱敏，未授权 "***"）' }
+        store_code: { type: string, description: 绑定门店 }
+        expire_at: { type: string, format: date-time, description: 账号有效期 }
+        status: { type: string, enum: [ACTIVE, FROZEN, EXPIRED], description: 到期自动冻结 }
+        allowed_fields: { type: array, description: 最小字段集白名单, items: { type: string } }
+    OrgNode:
+      type: object
+      description: 组织节点（2.1，同结构递归）
+      properties:
+        id: { type: string, description: 节点 ID }
+        name: { type: string, description: 节点名称 }
+        level: { type: string, enum: [REGION, CITY, STORE], description: 大区 / 城市 / 门店 }
+        parent_id: { type: string, nullable: true, description: 父节点 ID（根为 null） }
+        org_path: { type: string, description: 组织路径（数据范围前缀过滤依据） }
+        store_code: { type: string, nullable: true, description: level=STORE 时的门店主编码 }
+        children:
+          type: array
+          description: 子节点（同结构递归）
+          items: { $ref: '#/components/schemas/OrgNode' }
+    HrSyncConflictItem:
+      type: object
+      description: HR 同步冲突条目（2.6）
+      properties:
+        id: { type: string, description: 冲突条目 ID }
+        type: { type: string, enum: [ORG_DIFF, ACCOUNT_DIFF], description: 组织差异 / 账号差集 }
+        hr_value: { type: object, description: HR 侧值（结构随 type） }
+        local_value: { type: object, description: 本系统侧值 }
+        detected_at: { type: string, format: date-time, description: 发现时间 }
+        status: { type: string, enum: [OPEN, RESOLVED] }
+    DictItem:
+      type: object
+      description: 字典项（3.1/3.2/3.3 出参）
+      properties:
+        id: { type: string, description: 字典项 ID }
+        type: { type: string, description: 字典类型 }
+        code: { type: string, description: 编码（类型内唯一） }
+        name: { type: string, description: 名称 }
+        sort: { type: integer, description: 排序号 }
+        status: { type: string, enum: [ENABLED, DISABLED] }
+        extra: { type: object, description: '扩展属性：license_type 含 {is_core: bool, conditional: string, region: string}（地区扩展项）' }
+    ComplianceTag:
+      type: object
+      description: 合规异常标记
+      properties:
+        code: { type: string, enum: [LICENSE_EXPIRED, LICENSE_MISSING, LICENSE_RENEWING, CONTRACT_EXPIRED_NO_RENEWAL], description: 标记编码 }
+        label: { type: string, description: 中文标签 }
+        since: { type: string, format: date-time, description: 标记产生时间（列表摘要元素可不返回） }
+    StoreListItem:
+      type: object
+      description: 门店列表元素（4.1）
+      properties:
+        code: { type: string, description: 主编码 }
+        name: { type: string, description: 门店名称 }
+        brand_code: { type: string, description: '品牌 [字典]' }
+        business_mode: { $ref: '#/components/schemas/BusinessMode' }
+        region_org_id: { type: string, description: 归属大区节点 }
+        city_org_id: { type: string, description: 归属城市节点 }
+        city_name: { type: string, description: 城市名（展示冗余） }
+        status: { $ref: '#/components/schemas/StoreStatus' }
+        room_count: { type: integer, description: 客房数 }
+        address: { type: string, description: 详细地址 }
+        manager_name: { type: string, description: 店长姓名 }
+        manager_phone: { type: string, description: '🔒店长电话（未授权 "***"）' }
+        compliance_tags:
+          type: array
+          description: 合规异常标记
+          items: { $ref: '#/components/schemas/ComplianceTag' }
+        version: { type: integer, description: 门店版本 }
+        updated_at: { type: string, format: date-time, description: 最近更新时间 }
+    SimilarStore:
+      type: object
+      description: 相似门店（4.2）
+      properties:
+        code: { type: string, description: 门店主编码 }
+        name: { type: string, description: 门店名称 }
+        address: { type: string, description: 详细地址 }
+        brand_code: { type: string, description: 品牌 }
+        room_count: { type: integer, description: 客房数 }
+        similarity: { type: number, description: 相似度 0~1 }
+    StatusOption:
+      type: object
+      description: 合法流转选项（9.1 targets 元素；4.4 allowed_status_targets 同结构）
+      properties:
+        to_status: { $ref: '#/components/schemas/StoreStatus' }
+        route: { type: string, enum: [DIRECT, APPROVAL], description: 直接流转 / 强审批 }
+        required_role: { type: string, description: 最低操作角色（如 CITY_OPS / REGION_OPS / HQ_ADMIN） }
+        preconditions_met: { type: boolean, description: 前置校验当前是否满足 }
+        missing_items: { type: array, description: 不满足时的缺失项清单（如「食品经营许可证」「生效合同」「客房数」）, items: { type: string } }
+    LicenseSummary:
+      type: object
+      description: 证照摘要（4.4 license_summary / 15.11）
+      properties:
+        total: { type: integer, description: 证照总数 }
+        expiring: { type: integer, description: 临期数（90 天窗） }
+        expired: { type: integer, description: 已过期数 }
+        missing_core: { type: array, description: 缺失核心证照类型名, items: { type: string } }
+    ContractSummary:
+      type: object
+      description: 合同摘要（4.4 contract_summary / 15.11）
+      properties:
+        active: { type: integer, description: 生效中合同数 }
+        expiring: { type: integer, description: 临期合同数 }
+    ExtMapping:
+      type: object
+      description: 外部编码映射（5.1/5.2/5.3 出参）
+      properties:
+        id: { type: string, description: 映射 ID }
+        store_code: { type: string, description: 门店主编码 }
+        system_code: { type: string, description: '外部系统 [字典 ext_system：PMS/CRS/FIN/FRANCHISE 等]' }
+        ext_code: { type: string, description: 外部编码（同系统内全局唯一） }
+        created_by: { type: string, description: 创建人 }
+        created_at: { type: string, format: date-time, description: 创建时间 }
+        updated_at: { type: string, format: date-time, description: 更新时间 }
+    AttachmentInfo:
+      type: object
+      description: 附件信息（6.1 出参）
+      properties:
+        id: { type: string, description: 附件 ID }
+        file_name: { type: string, description: 文件名 }
+        size: { type: integer, description: 字节数 }
+        content_type: { type: string, description: 魔数识别的 MIME 类型 }
+        biz_type: { type: string, enum: [license, contract, change_request, other], description: 业务类型 }
+        biz_id: { type: string, description: 关联单据 }
+        uploaded_by: { type: string, description: 上传人 }
+        uploaded_at: { type: string, format: date-time, description: 上传时间 }
+    LicenseUpsert:
+      type: object
+      description: 证照登记/换证新证载荷（7.3 new_license 子字段，语义同 7.2）
+      properties:
+        type_code: { type: string, description: '新证类型 [字典]，通常与旧证同类型' }
+        license_no: { type: string, description: 新证编号 }
+        issuing_authority: { type: string, description: 发证机关 }
+        issue_date: { type: string, format: date, description: 发证日期 }
+        validity_mode: { $ref: '#/components/schemas/ValidityMode' }
+        valid_from: { type: string, format: date, description: '有效期起；FIXED 必填' }
+        valid_to: { type: string, format: date, nullable: true, description: '有效期止；FIXED 必填，校验同 7.2' }
+        next_inspection_date: { type: string, format: date, nullable: true, description: '下次年检日期；ANNUAL 必填' }
+        attachment_ids: { type: array, description: 新证附件, items: { type: string } }
+    LicenseRecord:
+      type: object
+      description: 证照记录全字段（7.1/7.2/7.5 出参；7.6 追加 store_name）
+      properties:
+        id: { type: string, description: 证照记录 ID }
+        store_code: { type: string, description: 所属门店主编码 }
+        type_code: { type: string, description: '证照类型 [字典 license_type]，含核心/条件核心属性、地区扩展项 [待确认 10.1 #4]' }
+        license_no: { type: string, description: 证照编号 }
+        issuing_authority: { type: string, description: 发证机关 }
+        issue_date: { type: string, format: date, description: 发证日期 }
+        validity_mode: { $ref: '#/components/schemas/ValidityMode' }
+        valid_from: { type: string, format: date, nullable: true, description: '有效期起；FIXED 必填' }
+        valid_to: { type: string, format: date, nullable: true, description: '有效期止；FIXED 必填且≥起；PERMANENT 为 null' }
+        next_inspection_date: { type: string, format: date, nullable: true, description: '下次年检日期；ANNUAL 必填，按年检周期计算临期/逾期' }
+        status: { $ref: '#/components/schemas/LicenseStatusEnum' }
+        is_active: { type: boolean, description: 只读，活跃记录标记（VALID/EXPIRING/RENEWING 之一为活跃；同店同类型同时刻仅一条） }
+        renewal_in_progress: { type: boolean, description: 只读，换证单在途；临期清单高亮「换证办理中」 }
+        days_left: { type: integer, nullable: true, description: 只读，剩余天数（PERMANENT 为 null；已过期为负数） }
+        attachment_ids: { type: array, items: { type: string } }
+        created_at: { type: string, format: date-time, description: 创建时间 }
+        updated_at: { type: string, format: date-time, description: 更新时间 }
+    EscalationClause:
+      type: object
+      description: 结构化递增条款（🔒未授权角色整体 "***"）；参数不完整→40001
+      properties:
+        period_years: { type: integer, description: 递增周期：每 N 年（≥1，有递增时必填） }
+        method: { type: string, enum: [FIXED_AMOUNT, PERCENTAGE], description: 固定金额 / 按百分比 }
+        base: { type: string, enum: [FIRST_PERIOD, LAST_PERIOD], description: 首期租金 / 上期租金 }
+        value: { type: number, description: 递增额/百分比（如 5 表示 5%）；百分比方式缺 value→40001 }
+    ContractRecord:
+      type: object
+      description: 合同全字段（8.1/8.2/8.3/8.4/8.6 出参）；rent_amount/escalation 财务/法务/管理员明文，其他角色 "***"
+      properties:
+        id: { type: string, description: 合同 ID }
+        store_code: { type: string, description: 所属门店主编码 }
+        contract_no: { type: string, description: '合同编号，全局唯一（重复→40909）' }
+        type: { $ref: '#/components/schemas/ContractType' }
+        party_a: { type: string, description: 签约主体 }
+        party_b: { type: string, description: 对方主体 }
+        start_date: { type: string, format: date, description: 合同起 }
+        end_date: { type: string, format: date, description: '合同止（≥起，倒置→40001）' }
+        amount_type: { type: string, enum: [RENT, FRANCHISE_FEE], description: 租金 / 加盟费 }
+        rent_amount: { type: number, description: '🔒首期金额；财务/法务/管理员明文，其他角色 "***"' }
+        escalation: { $ref: '#/components/schemas/EscalationClause' }
+        status: { type: string, enum: [ACTIVE, EXPIRING, EXPIRED, TERMINATED, RENEWED], description: 只读，按日期自动计算 }
+        renewal_status: { type: string, description: 续约状态 }
+        overlap_remark: { type: string, description: 区间重叠说明（重叠时必填，留痕） }
+        attachment_ids: { type: array, items: { type: string } }
+        attachment_missing: { type: boolean, description: 只读，无附件标记（允许保存） }
+        days_left: { type: integer, description: 只读，距到期剩余天数 }
+    LifecycleEvent:
+      type: object
+      description: 生命周期事件（9.3/9.4 出参；14.3 时间轴同结构）
+      properties:
+        id: { type: string, description: 事件 ID }
+        store_code: { type: string, description: 门店主编码 }
+        type: { type: string, description: 事件类型（STATUS_CHANGE 状态变更 / REMARK 备注 / FIELD_CHANGE 等） }
+        from_status: { type: string, nullable: true, description: 变更前状态（STATUS_CHANGE 时有值；备注为 null） }
+        to_status: { type: string, nullable: true, description: 变更后状态（STATUS_CHANGE 时有值；备注为 null） }
+        content: { type: string, description: 事件内容/备注/原因 }
+        operator: { $ref: '#/components/schemas/Operator' }
+        effective_date: { type: string, format: date, description: 生效日期（备注默认当日） }
+        occurred_at: { type: string, format: date-time, description: 发生时间 }
+        source_ref: { type: string, description: 来源单据号（变更单/直接操作留痕引用） }
+    StoreDetail:
+      type: object
+      description: 门店详情全字段（4.4）；★关键字段修改走变更审批；主编码创建后不可改
+      properties:
+        code: { type: string, description: 主编码（创建后不可改） }
+        name: { type: string, description: '★门店名称' }
+        former_names: { type: array, description: 曾用名（只读累积）, items: { type: string } }
+        brand_code: { type: string, description: '★品牌' }
+        business_mode: { $ref: '#/components/schemas/BusinessMode' }
+        region_org_id: { type: string, description: '★归属大区节点' }
+        city_org_id: { type: string, description: '★归属城市节点' }
+        org_path: { type: string, description: 组织路径（只读） }
+        management_company: { type: string, description: '★管理公司' }
+        province: { type: string, description: 省 }
+        city: { type: string, description: 市 }
+        district: { type: string, description: 区县 }
+        address: { type: string, description: '★详细地址' }
+        longitude: { type: number, nullable: true, description: 经度 }
+        latitude: { type: number, nullable: true, description: 纬度 }
+        business_area: { type: string, nullable: true, description: 商圈 }
+        building_area: { type: number, nullable: true, description: 建筑面积 }
+        room_count: { type: integer, description: '★客房数' }
+        meeting_room_count: { type: integer, nullable: true, description: 会议室数 }
+        parking_count: { type: integer, nullable: true, description: 停车位数 }
+        opening_date: { type: string, format: date, nullable: true, description: 开业日期 }
+        listing_date: { type: string, format: date, nullable: true, description: 挂牌日期 }
+        star_level: { type: string, description: 星级 }
+        customer_segment: { type: string, nullable: true, description: 客群定位 }
+        status: { $ref: '#/components/schemas/StoreStatus' }
+        manager_name: { type: string, description: 店长姓名 }
+        manager_phone: { type: string, description: '🔒店长电话' }
+        owner_name: { type: string, description: '★业主名称' }
+        owner_phone: { type: string, nullable: true, description: '★🔒业主联系方式' }
+        owner_id_no: { type: string, nullable: true, description: '🔒业主证件号' }
+        bank_account: { type: string, nullable: true, description: '🔒银行账号' }
+        license_no: { type: string, description: 营业执照号 }
+        credit_code: { type: string, description: 统一社会信用代码 }
+        compliance_tags:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/ComplianceTag'
+        version: { type: integer, description: 门店版本 }
+        draft: { type: boolean, description: 草稿标记 }
+        license_summary: { $ref: '#/components/schemas/LicenseSummary' }
+        contract_summary: { $ref: '#/components/schemas/ContractSummary' }
+        ext_mappings:
+          type: array
+          description: 外部编码映射摘要
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              system_code: { type: string }
+              ext_code: { type: string }
+        allowed_status_targets:
+          type: array
+          description: 合法下一状态（同 9.1）
+          items: { $ref: '#/components/schemas/StatusOption' }
+        created_at: { type: string, format: date-time, description: 创建时间 }
+        updated_at: { type: string, format: date-time, description: 更新时间 }
+        created_by: { type: string, description: 创建人 }
+    ChangeRequestItem:
+      type: object
+      description: 变更单字段级变更项（10.2 items 元素；10.3 同结构加 before）
+      properties:
+        field: { type: string, description: 变更字段名（★关键字段清单见 PRD 4.6） }
+        after: { description: 新值；before 由服务端按 base_version 取快照，不接受客户端传入 }
+        reason: { type: string, description: 字段级原因 }
+    ApproverRef:
+      type: object
+      description: 审批人/发起人引用 {user_id, name, org}
+      properties:
+        user_id: { type: string, description: 用户 ID }
+        name: { type: string, description: 姓名 }
+        org: { type: string, description: 归属组织 }
+    ChangeRequestSummary:
+      type: object
+      description: 变更单摘要（10.1 list 元素）
+      properties:
+        id: { type: string, description: 单号（CR-yyyy-序列） }
+        store_code: { type: string, description: 门店主编码 }
+        store_name: { type: string, description: 门店名称 }
+        field_set: { $ref: '#/components/schemas/FieldSet' }
+        change_type: { type: string, enum: [FIELD, LICENSE_RENEWAL, LICENSE_REVOKE, STATUS, LOGIC_DELETE] }
+        status: { $ref: '#/components/schemas/ChangeRequestStatus' }
+        applicant: { $ref: '#/components/schemas/ApproverRef' }
+        approver: { $ref: '#/components/schemas/ApproverRef' }
+        reason: { type: string, description: 整单变更原因 }
+        timeout_flags: { $ref: '#/components/schemas/TimeoutFlags' }
+        submitted_at: { type: string, format: date-time, description: 提交时间 }
+    TimeoutFlags:
+      type: object
+      description: 审批超时标记（只读）
+      properties:
+        reminded_48h: { type: boolean, description: 48h 已提醒 }
+        escalated_72h: { type: boolean, description: 72h 已升级收权 }
+    ChangeRequestDetail:
+      type: object
+      description: 变更单全字段（10.3）
+      properties:
+        id: { type: string, description: 单号 }
+        store_code: { type: string, description: 门店主编码 }
+        field_set: { $ref: '#/components/schemas/FieldSet' }
+        change_type: { type: string, enum: [FIELD, LICENSE_RENEWAL, LICENSE_REVOKE, STATUS, LOGIC_DELETE] }
+        items:
+          type: array
+          description: FIELD 类字段级前后对比
+          items:
+            type: object
+            properties:
+              field: { type: string, description: 字段名 }
+              before: { nullable: true, description: 变更前值（服务端快照，🔒按角色脱敏） }
+              after: { nullable: true, description: 变更后值 }
+              reason: { type: string, description: 字段级原因 }
+        payload:
+          type: object
+          description: 非 FIELD 类载荷，按 change_type 取子字段集
+          properties:
+            old_license_id: { type: string, description: LICENSE_RENEWAL：旧证 ID }
+            new_license: { $ref: '#/components/schemas/LicenseUpsert' }
+            license_id: { type: string, description: LICENSE_REVOKE：待作废证照 ID }
+            to_status: { $ref: '#/components/schemas/StoreStatus' }
+            effective_date: { type: string, format: date, description: STATUS：生效日期 }
+            reason: { type: string, description: LOGIC_DELETE / LICENSE_REVOKE：原因 }
+        base_version: { type: integer, description: 提交时门店版本快照 }
+        reason: { type: string, description: 整单变更原因 }
+        attachment_ids: { type: array, items: { type: string } }
+        applicant: { $ref: '#/components/schemas/ApproverRef' }
+        approver: { $ref: '#/components/schemas/ApproverRef' }
+        approver_chain:
+          type: array
+          description: 解析/委托/升级/转交链
+          items:
+            type: object
+            properties:
+              user: { $ref: '#/components/schemas/ApproverRef' }
+              action: { type: string, enum: [RESOLVED, DELEGATED, ESCALATED, TRANSFERRED] }
+              at: { type: string, format: date-time }
+              reason: { type: string }
+        status: { $ref: '#/components/schemas/ChangeRequestStatus' }
+        source: { type: string, enum: [MANUAL, API, MIGRATION], description: 手工 / 接口 / 迁移 }
+        opinion: { type: string, nullable: true, description: 审批意见（通过时） }
+        reject_reason: { type: string, nullable: true, description: 驳回原因（驳回必填） }
+        timeout_flags: { $ref: '#/components/schemas/TimeoutFlags' }
+        submitted_at: { type: string, format: date-time, description: 提交时间 }
+        processed_at: { type: string, format: date-time, nullable: true, description: 处理时间（未处理为 null） }
+    RowError:
+      type: object
+      description: 逐行错误定位（11.2/11.3/17.4 errors 元素）
+      properties:
+        row: { type: integer, description: 行号 }
+        field: { type: string, description: 字段 }
+        reason: { type: string, description: 错误原因 }
+    ImportBatchResult:
+      type: object
+      description: 导入批次校验结果（11.2/11.3 出参）
+      properties:
+        batch_id: { type: string, description: 批次 ID }
+        status: { type: string, enum: [VALIDATING, VALIDATED, FAILED], description: 校验中（大文件异步）/ 校验完成 / 校验失败 }
+        total_rows: { type: integer, description: 总行数 }
+        success_rows: { type: integer, description: 预校验通过行数 }
+        fail_rows: { type: integer, description: 失败行数 }
+        errors: { type: array, description: 逐行错误定位, items: { $ref: '#/components/schemas/RowError' } }
+        expires_at: { type: string, format: date-time, description: 校验结果失效时间（校验完成+24h；过期确认→40912） }
+    ColumnConfigEntry:
+      type: object
+      description: 列配置项（12.1/12.2）
+      properties:
+        field: { type: string, description: 列字段名 }
+        visible: { type: boolean, description: 是否可见 }
+        order: { type: integer, description: 排序号 }
+    SearchResults:
+      type: object
+      description: 全局搜索结果（12.4；每类 ≤8 条，元素字段为建议最小集 [评审确认]）
+      properties:
+        stores:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string }
+              name: { type: string }
+              status: { $ref: '#/components/schemas/StoreStatus' }
+              city_name: { type: string }
+        licenses:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              store_code: { type: string }
+              store_name: { type: string }
+              type_code: { type: string }
+              license_no: { type: string }
+              status: { $ref: '#/components/schemas/LicenseStatusEnum' }
+        change_requests:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              store_code: { type: string }
+              store_name: { type: string }
+              field_set: { $ref: '#/components/schemas/FieldSet' }
+              status: { $ref: '#/components/schemas/ChangeRequestStatus' }
+    DashboardSummary:
+      type: object
+      description: 工作台汇总（12.5）
+      properties:
+        store_total: { type: integer, description: 范围内门店总数 }
+        by_status:
+          type: object
+          description: 状态分布（8 枚举键）
+          additionalProperties: { type: integer }
+        expiring_licenses: { type: integer, description: 临期证照数（90 天窗） }
+        compliance_abnormal: { type: integer, description: 合规异常门店数 }
+        pending_approvals: { type: integer, description: 我的待审批数 }
+        recent_activities:
+          type: array
+          description: 最近动态（条数上限 [评审确认]）
+          items:
+            type: object
+            properties:
+              type: { type: string, description: 动态类型 }
+              store_code: { type: string }
+              store_name: { type: string }
+              content: { type: string }
+              occurred_at: { type: string, format: date-time }
+    QualityReport:
+      type: object
+      description: 数据质量报表（12.6）
+      properties:
+        field_completeness:
+          type: array
+          description: 字段完整率
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              filled: { type: integer }
+              total: { type: integer }
+              rate: { type: number }
+        duplicate_count: { type: integer, description: 疑似重复档案数（软阻断口径） }
+        abnormal_status_count: { type: integer, description: 异常状态门店数 }
+    Notification:
+      type: object
+      description: 通知（13.1 list 元素）
+      properties:
+        id: { type: string, description: 通知 ID }
+        type: { type: string, enum: [APPROVAL_RESULT, EXPIRY_WARN, TIMEOUT_WARN, SYSTEM], description: 审批结果 / 临期提醒 / 超时提醒 / 系统 }
+        title: { type: string, description: 标题 }
+        content: { type: string, description: 内容 }
+        link: { type: string, description: 跳转链接（单据/门店详情） }
+        read: { type: boolean, description: 是否已读 }
+        created_at: { type: string, format: date-time, description: 产生时间 }
+    AuditLog:
+      type: object
+      description: 操作日志（14.1 list 元素）
+      properties:
+        id: { type: string, description: 日志 ID }
+        type: { type: string, enum: [login, create, edit, delete, approve, withdraw, delegate, import, export, permission_change, api_call, permission_denied, account_freeze], description: 操作类型 }
+        operator: { $ref: '#/components/schemas/Operator' }
+        time: { type: string, format: date-time, description: 操作时间 }
+        ip: { type: string, description: 来源 IP }
+        target: { type: string, description: 目标对象标识 }
+        detail: { type: object, description: 操作详情（条件/条数/是否含敏感字段等，按 type 结构不同） }
+        source_ref: { type: string, description: 来源单据号 }
+    FieldSnapshot:
+      type: object
+      description: 字段级变更快照（14.2 list 元素）
+      properties:
+        id: { type: string, description: 快照 ID }
+        store_code: { type: string, description: 门店主编码 }
+        field: { type: string, description: 变更字段名 }
+        before: { nullable: true, description: '变更前值（🔒敏感字段按角色脱敏）' }
+        after: { nullable: true, description: '变更后值（同上）' }
+        operator: { $ref: '#/components/schemas/Operator' }
+        time: { type: string, format: date-time, description: 变更时间 }
+        ip: { type: string, description: 来源 IP }
+        source_ref: { type: string, description: 来源单据号（变更单/导入批次） }
+    ApiApp:
+      type: object
+      description: 接入应用（15.2/15.3 出参；不含 client_secret）
+      properties:
+        id: { type: string, description: 应用 ID }
+        name: { type: string, description: 应用名称 }
+        client_id: { type: string, description: 凭证 ID（不含 secret） }
+        authorized_field_sets: { type: array, description: 授权字段集, items: { type: string } }
+        data_scope: { $ref: '#/components/schemas/OpenDataScope' }
+        webhook_url: { type: string, description: 事件投递地址 }
+        rate_limit_qps: { type: integer, description: 限流值 }
+        status: { type: string, enum: [ENABLED, DISABLED] }
+        created_at: { type: string, format: date-time, description: 创建时间 }
+    ApiCallLog:
+      type: object
+      description: open-api 调用日志（15.5 list 元素）
+      properties:
+        time: { type: string, format: date-time, description: 调用时间 }
+        endpoint: { type: string, description: 接口路径 }
+        store_codes: { type: array, description: 本次查询涉及的门店（谁/何时/查了哪些门店）, items: { type: string } }
+        result: { type: string, enum: [SUCCESS, DENIED, ERROR] }
+        ip: { type: string, description: 调用方 IP }
+    DeadLetter:
+      type: object
+      description: 死信（15.6 list 元素）
+      properties:
+        event_id: { type: string, description: 事件 ID }
+        store_code: { type: string, description: 门店主编码 }
+        store_version: { type: integer, description: 事件版本 }
+        fail_reason: { type: string, description: 最后一次失败原因 }
+        retry_count: { type: integer, description: 已重试次数（上限 5） }
+        last_attempt_at: { type: string, format: date-time, description: 最后尝试时间 }
+    OpenStoreProfile:
+      type: object
+      description: open-api Store 候选全集（15.7/15.8/15.10 及 15.9/15.12 data）；仅返回 authorized_field_sets 内字段，未授权字段不出现（字段过滤）；🔒字段须显式授权
+      properties:
+        code: { type: string, description: 主编码 }
+        name: { type: string, description: 门店名称 }
+        brand_code: { type: string, description: 品牌 }
+        business_mode: { $ref: '#/components/schemas/BusinessMode' }
+        region_org_id: { type: string, description: 归属大区节点 }
+        city_org_id: { type: string, description: 归属城市节点 }
+        management_company: { type: string, description: 管理公司 }
+        province: { type: string, description: 省 }
+        city: { type: string, description: 市 }
+        district: { type: string, description: 区县 }
+        address: { type: string, description: 详细地址 }
+        longitude: { type: number, nullable: true, description: 经度 }
+        latitude: { type: number, nullable: true, description: 纬度 }
+        business_area: { type: string, nullable: true, description: 商圈 }
+        building_area: { type: number, nullable: true, description: 建筑面积 }
+        room_count: { type: integer, description: 客房数 }
+        meeting_room_count: { type: integer, nullable: true, description: 会议室数 }
+        parking_count: { type: integer, nullable: true, description: 停车位数 }
+        opening_date: { type: string, format: date, nullable: true, description: 开业日期 }
+        listing_date: { type: string, format: date, nullable: true, description: 挂牌日期 }
+        star_level: { type: string, description: 星级 }
+        customer_segment: { type: string, nullable: true, description: 客群定位 }
+        status: { $ref: '#/components/schemas/StoreStatus' }
+        manager_name: { type: string, description: 店长姓名 }
+        manager_phone: { type: string, description: '🔒店长电话（须显式授权）' }
+        license_no: { type: string, description: 营业执照号 }
+        credit_code: { type: string, description: 统一社会信用代码 }
+        ext_mappings:
+          type: array
+          items:
+            type: object
+            properties:
+              system_code: { type: string }
+              ext_code: { type: string }
+        version: { type: integer, description: 门店版本（单调递增，幂等键组成） }
+        updated_at: { type: string, format: date-time, description: 更新时间 }
+    StoreChangePage:
+      type: object
+      description: 增量查询结果（15.9 data）
+      properties:
+        list:
+          type: array
+          items:
+            type: object
+            properties:
+              store_code: { type: string, description: 门店主编码 }
+              version: { type: integer, description: 变更后版本 }
+              changed_fields: { type: array, description: 变更字段名列表, items: { type: string } }
+              changed_at: { type: string, format: date-time, description: 变更时间 }
+              data: { $ref: '#/components/schemas/OpenStoreProfile' }
+        next_cursor: { type: string, nullable: true, description: 下页游标；null 表示无更多 }
+    EventEnvelope:
+      type: object
+      description: 事件信封（15.12 events 元素 / 15.13 Webhook body）；幂等键 store_code + store_version，下游按序应用、旧版本丢弃、重复幂等
+      properties:
+        event_id: { type: string, description: 事件唯一 ID }
+        event_type: { $ref: '#/components/schemas/EventTypeEnum' }
+        store_code: { type: string, description: 门店主编码 }
+        store_version: { type: integer, description: 门店版本（单调） }
+        changed_fields: { type: array, description: 变更字段, items: { type: string } }
+        occurred_at: { type: string, format: date-time, description: 事件时间 }
+        data: { $ref: '#/components/schemas/OpenStoreProfile' }
+        baseline_version: { type: string, nullable: true, description: 仅 migration.baseline：全量快照基线版本 }
+    ReconReportResult:
+      type: object
+      description: 对账上报结果（16.1/16.2 出参）
+      properties:
+        report_id: { type: string, description: 上报批次 ID（入暂存表） }
+        accepted_rows: { type: integer, description: 接收行数 }
+        rejected:
+          type: array
+          description: 拒收行
+          items:
+            type: object
+            properties:
+              row: { type: integer, description: 行号 }
+              reason: { type: string, description: 拒收原因 }
+    ReconDiff:
+      type: object
+      description: 对账差异（16.4 list 元素）
+      properties:
+        diff_id: { type: string, description: 差异 ID }
+        store_code: { type: string, description: 门店主编码 }
+        field: { type: string, description: 差异字段（name/status/address/room_count/ext_mapping/count） }
+        our_value: { nullable: true, description: 本系统值 }
+        downstream_value: { nullable: true, description: 下游上报值 }
+        status: { type: string, enum: [OPEN, CLOSED], description: OPEN 未闭环 / CLOSED 已闭环 }
+    ReconSummary:
+      type: object
+      description: 对账报表（16.5 data）
+      properties:
+        consistency_rate: { type: number, description: 一致率（仅覆盖已接入对账下游） }
+        diff_total: { type: integer, description: 差异总数 }
+        closed: { type: integer, description: 已闭环数 }
+        unclosed: { type: integer, description: 未闭环数 }
+        closure_rate: { type: number, description: 闭环率 }
+        by_app:
+          type: array
+          description: 分应用统计
+          items:
+            type: object
+            properties:
+              app_id: { type: string }
+              name: { type: string }
+              consistency_rate: { type: number }
+              diff_total: { type: integer }
+              unclosed: { type: integer }
+        not_integrated:
+          type: array
+          description: 未接入下游登记「未接入」，不纳入一致性承诺
+          items:
+            type: object
+            properties:
+              app_id: { type: string }
+              name: { type: string }
+    Dispute:
+      type: object
+      description: 差异反馈单（16.7 list 元素）
+      properties:
+        id: { type: string, description: 差异单 ID }
+        diff_id: { type: string, description: 关联差异 ID }
+        statement: { type: string, description: 差异陈述 }
+        status: { $ref: '#/components/schemas/DisputeStatus' }
+        conclusion: { type: string, nullable: true, enum: [OURS_ERROR, DOWNSTREAM_ERROR], description: 未核实为 null }
+        change_request_id: { type: string, nullable: true, description: 关联修正变更单（OURS_ERROR 时） }
+        submitted_by:
+          type: object
+          description: 提交方 {user_id 或 app_id, name}
+          properties:
+            user_id: { type: string, nullable: true }
+            app_id: { type: string, nullable: true }
+            name: { type: string }
+        submitted_at: { type: string, format: date-time, description: 提交时间 }
+        resolved_by:
+          type: object
+          nullable: true
+          description: 核实人 {user_id, name}
+          properties:
+            user_id: { type: string }
+            name: { type: string }
+        resolved_at: { type: string, format: date-time, nullable: true, description: 闭环时间 }
+        history:
+          type: array
+          description: 处理留痕
+          items:
+            type: object
+            properties:
+              action: { type: string, description: 处理动作 }
+              operator: { type: string, description: 操作人 }
+              at: { type: string, format: date-time }
+              remark: { type: string }
+    DisputeDetail:
+      type: object
+      description: 差异单详情（16.8）＝16.7 全字段＋store_code
+      allOf:
+        - $ref: '#/components/schemas/Dispute'
+        - type: object
+          properties:
+            store_code: { type: string, description: '门店主编码（冗余展示字段 [评审确认]）' }
+    SignOff:
+      type: object
+      description: 迁移批次签批记录（17.3/17.4/17.7；与批次绑定、可审计）
+      properties:
+        user: { $ref: '#/components/schemas/Operator' }
+        signed_at: { type: string, format: date-time, description: 签署时间 }
+    MigrationReconcileSummary:
+      type: object
+      description: 批次对账摘要（17.3/17.4 reconcile_summary；未对账为 null）
+      properties:
+        key_field_rate: { type: number, description: 关键字段一致率 }
+        code_unique_rate: { type: number, description: 编码唯一率 }
+        one_store_one_file_rate: { type: number, description: 一店一档率 }
+        diff_count: { type: integer, description: 差异数 }
+    MigrationBatch:
+      type: object
+      description: 迁移批次（17.3 list 元素）
+      properties:
+        id: { type: string, description: 批次 ID }
+        batch_no: { type: string, description: 批次号（MI-yyyy-序列） }
+        source_name: { type: string, description: 存量来源 }
+        total_rows: { type: integer, description: 批次行数 }
+        status: { $ref: '#/components/schemas/BatchStatusEnum' }
+        sign_offs: { type: array, description: 签批记录, items: { $ref: '#/components/schemas/SignOff' } }
+        suppress_events: { type: boolean, description: 恒 true（迁移期事件抑制） }
+        reconcile_summary: { $ref: '#/components/schemas/MigrationReconcileSummary' }
+        created_by: { $ref: '#/components/schemas/Operator' }
+        created_at: { type: string, format: date-time, description: 创建时间 }
+    MigrationBatchDetail:
+      type: object
+      description: 迁移批次详情（17.4）＝17.3 全字段＋预校验/裁决/回滚留痕
+      allOf:
+        - $ref: '#/components/schemas/MigrationBatch'
+        - type: object
+          properties:
+            success_rows: { type: integer, description: 预校验通过行数 }
+            fail_rows: { type: integer, description: 失败行数 }
+            errors: { type: array, description: 逐行错误, items: { $ref: '#/components/schemas/RowError' } }
+            adjudication_count: { type: integer, description: 待裁决映射冲突数 }
+            rolled_back_mark: { type: string, nullable: true, description: 回滚后留痕标记「随批次回滚作废」（不物理删除；未回滚为 null） }
+    AdjudicationItem:
+      type: object
+      description: 迁移人工裁决项（17.5 list 元素）
+      properties:
+        id: { type: string, description: 裁决项 ID }
+        type: { type: string, enum: [ONE_CODE_MULTI_STORE, ONE_STORE_MULTI_CODE], description: 一码对多店 / 一店对多码 }
+        old_codes:
+          type: array
+          description: 冲突旧编码
+          items:
+            type: object
+            properties:
+              source_name: { type: string, description: 存量来源名 }
+              old_code: { type: string, description: 旧编码 }
+        candidates:
+          type: array
+          description: 候选门店
+          items:
+            type: object
+            properties:
+              store_code: { type: string }
+              name: { type: string }
+              address: { type: string }
+        status: { type: string, enum: [PENDING, RESOLVED] }
+    MigrationReconcileResult:
+      type: object
+      description: 迁移对账结果（17.9 双方法出参）；key_field_rate 仅由对账计算，无人工修改接口（修正原型 D-08）
+      properties:
+        key_field_rate: { type: number, description: 关键字段一致率 }
+        hard_constraints:
+          type: object
+          description: 硬约束（须 100%，不适用容差）
+          properties:
+            code_unique_rate: { type: number, description: 编码唯一性（硬约束，须 100%） }
+            one_store_one_file_rate: { type: number, description: 一店一档（硬约束，须 100%） }
+        diffs:
+          type: array
+          description: 差异明细
+          items:
+            type: object
+            properties:
+              store_code: { type: string }
+              field: { type: string }
+              source_value: { nullable: true, description: 源数据值 }
+              migrated_value: { nullable: true, description: 迁移后值 }
+        parallel_gate: { type: string, enum: [PASS, FAIL], description: 进并行期判定：rate≥99.5% 且硬约束 100%→PASS，否则 FAIL }
+        switch_gate: { type: string, enum: [PASS, FAIL], description: 切换判定：rate=100% 且差异全闭环 且硬约束 100%→PASS，否则 FAIL }

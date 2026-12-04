@@ -1,0 +1,42 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: ledger-admin
+  datasource:
+    url: ${LEDGER_DB_URL:jdbc:mysql://localhost:3306/ledger?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8&allowPublicKeyRetrieval=true}
+    username: ${LEDGER_DB_USER:ledger}
+    password: ${LEDGER_DB_PASSWORD:ledger}
+    hikari:
+      maximum-pool-size: ${LEDGER_DB_POOL:20}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: Asia/Shanghai
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    serialization:
+      write-dates-as-timestamps: false
+
+ledger:
+  security:
+    # 生产必须由 KMS/密管注入（Base64）；以下为本地开发默认值，禁止用于生产。
+    jwt-secret: ${LEDGER_JWT_SECRET:bGVkZ2VyLWRldi1qd3Qtc2VjcmV0LTMyYnl0ZXMta2V5ISE=}
+    aes-key: ${LEDGER_AES_KEY:bGVkZ2VyLWRldi1hZXMxNg==}
+    access-token-ttl-seconds: ${LEDGER_ACCESS_TTL:1800}
+    login-token-ttl-seconds: ${LEDGER_LOGIN_TTL:300}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
