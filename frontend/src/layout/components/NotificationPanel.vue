@@ -60,13 +60,14 @@ function fmtTime(iso?: string) {
 </script>
 
 <template>
-  <el-popover :visible="visible" placement="bottom-end" :width="360" trigger="manual">
+  <el-popover :visible="visible" placement="bottom-end" :width="360" trigger="manual" popper-class="notice-popper">
     <template #reference>
-      <el-badge :value="unreadCount" :hidden="unreadCount === 0" :max="99">
-        <el-button text :aria-label="`通知，${unreadCount} 条未读`" @click="open">
-          <el-icon :size="18"><Bell /></el-icon>
-        </el-button>
-      </el-badge>
+      <span class="bell-wrap">
+        <button class="icon-btn" type="button" :aria-label="`通知，${unreadCount} 条未读`" @click="open">
+          <el-icon :size="16"><Bell /></el-icon>
+          <span v-if="unreadCount > 0" class="badge num">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+        </button>
+      </span>
     </template>
 
     <div v-loading="loading" class="notice-panel">
@@ -82,7 +83,7 @@ function fmtTime(iso?: string) {
               <span class="title-text">{{ n.title }}</span>
             </div>
             <div class="notice-content">{{ n.content }}</div>
-            <div class="notice-time">{{ fmtTime(n.created_at) }}</div>
+            <div class="notice-time mono">{{ fmtTime(n.created_at) }}</div>
           </div>
         </template>
         <el-empty v-else description="暂无通知" :image-size="60" />
@@ -92,6 +93,46 @@ function fmtTime(iso?: string) {
 </template>
 
 <style scoped>
+.bell-wrap {
+  display: inline-flex;
+}
+/* 顶栏方形图标按钮（原型 .icon-btn）+ 右上角红色角标 */
+.icon-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-2);
+  padding: 0;
+  transition: background var(--d1), border-color var(--d1), color var(--d1);
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  color: var(--text-1);
+}
+.badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 9px;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
 .notice-panel {
   margin: -9px -12px;
 }
@@ -99,17 +140,23 @@ function fmtTime(iso?: string) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
-  font-weight: 600;
-  border-bottom: 1px solid #f0f0f0;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--text-1);
+  border-bottom: 1px solid var(--line);
 }
 .notice-item {
-  padding: 10px 12px;
-  border-bottom: 1px solid #f5f7fa;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
+  transition: background var(--d1);
+}
+.notice-item:last-child {
+  border-bottom: none;
 }
 .notice-item:hover {
-  background: #f5f7fa;
+  background: var(--surface-2);
 }
 .notice-item.unread .title-text {
   font-weight: 600;
@@ -121,14 +168,15 @@ function fmtTime(iso?: string) {
 }
 .title-text {
   font-size: 13px;
+  color: var(--text-1);
 }
 .notice-content {
   font-size: 12px;
-  color: #606266;
+  color: var(--text-2);
   margin: 4px 0;
 }
 .notice-time {
-  font-size: 12px;
-  color: #c0c4cc;
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 </style>

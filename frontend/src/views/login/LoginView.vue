@@ -154,10 +154,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="login-page">
-    <el-card class="login-card">
+    <div class="login-card">
       <div class="login-brand">
-        <h2>酒店门店台账管理系统</h2>
-        <p class="sub">统一门店主数据与全过程记录平台</p>
+        <div class="logo">锦</div>
+        <div class="brand-text">
+          <h2>门店台账管理系统</h2>
+          <p class="sub">STORE LEDGER · 统一门店主数据与全过程记录平台</p>
+        </div>
       </div>
 
       <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
@@ -212,34 +215,77 @@ onBeforeUnmount(() => {
       </el-button>
 
       <p class="login-hint">Mock 演示：admin/Hq@2026 + 动态码 123456；frozen 账号演示 40103；ext01/888888 演示外部登录</p>
-    </el-card>
+    </div>
+
+    <p class="login-foot">集团主数据 · 可信台账</p>
   </div>
 </template>
 
 <style scoped>
+/* 海军蓝主视觉 + 黄铜金描线（HOTE-4 令牌） */
 .login-page {
-  height: 100%;
+  min-height: 100%;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #10203a 0%, #1677ff22 60%, #f5f7fa 100%);
+  gap: 18px;
+  padding: 32px 16px;
+  background:
+    radial-gradient(1200px 500px at 20% -10%, rgba(22, 104, 220, 0.25), transparent 60%),
+    linear-gradient(160deg, var(--navy-1) 0%, var(--navy-2) 78%, #0f2a4b 100%);
+  position: relative;
+}
+.login-page::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 6%, var(--brass) 30%, var(--brass) 70%, transparent 94%);
+  opacity: 0.85;
 }
 .login-card {
   width: 400px;
-  padding: 8px 12px;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  box-shadow: var(--sh-3);
+  padding: 26px 26px 20px;
 }
 .login-brand {
-  text-align: center;
-  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.login-brand .logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1e5fa8, #0c3c74);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 700;
+  font-size: 17px;
+  box-shadow: inset 0 0 0 1px rgba(201, 164, 92, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  flex: none;
 }
 .login-brand h2 {
-  margin: 8px 0 4px;
-  font-size: 18px;
+  margin: 0;
+  font-size: 17px;
+  color: var(--text-1);
+  letter-spacing: -0.01em;
 }
 .sub {
-  color: #909399;
-  font-size: 12px;
-  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 11px;
+  margin: 3px 0 0;
+  letter-spacing: 0.04em;
 }
 .login-alert {
   margin-bottom: 8px;
@@ -247,6 +293,11 @@ onBeforeUnmount(() => {
 .login-btn {
   width: 100%;
   margin-top: 4px;
+  margin-left: 0;
+}
+.login-btn + .login-btn {
+  margin-left: 0;
+  margin-top: 10px;
 }
 .mfa-input :deep(input) {
   letter-spacing: 8px;
@@ -265,9 +316,16 @@ onBeforeUnmount(() => {
   margin: 12px 0;
 }
 .login-hint {
-  color: #c0c4cc;
+  color: var(--text-3);
   font-size: 12px;
   text-align: center;
   margin: 10px 0 0;
+  line-height: 1.6;
+}
+.login-foot {
+  color: #6e86a3;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  margin: 0;
 }
 </style>

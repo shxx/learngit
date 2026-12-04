@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 顶栏：全局搜索（FE2-11）+ 通知面板（FE2-10）+ 账号菜单（注销，AUTH-06）。
+ * 顶栏（FE2-10/11 + AUTH-06 + HOTE-4 视觉改版）：全局搜索 + 深色模式切换 + 通知面板 + 账号菜单（注销）。
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -8,6 +8,9 @@ import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import GlobalSearch from './GlobalSearch.vue'
 import NotificationPanel from './NotificationPanel.vue'
+
+const props = defineProps<{ dark?: boolean }>()
+const emit = defineEmits<{ (e: 'update:dark', v: boolean): void }>()
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -17,7 +20,13 @@ const userLabel = computed(() => {
   if (!u) return '未登录'
   return u.name ? `${u.name}` : (u.account ?? '用户')
 })
+const avatarChar = computed(() => userLabel.value.slice(0, 1))
+const roleLabel = computed(() => auth.user?.roles?.[0] ?? (auth.isExternal ? '外部账号' : '内部账号'))
 const domainLabel = computed(() => (auth.isExternal ? '外部账号' : '内部账号'))
+
+function toggleDark() {
+  emit('update:dark', !props.dark)
+}
 
 async function onLogout() {
   try {
@@ -34,17 +43,29 @@ async function onLogout() {
   <div class="top-bar">
     <GlobalSearch />
     <div class="top-actions">
+      <button
+        class="icon-btn"
+        type="button"
+        :aria-label="dark ? '切换浅色模式' : '切换深色模式'"
+        :title="dark ? '切换浅色模式' : '切换深色模式'"
+        @click="toggleDark"
+      >
+        <el-icon :size="16"><Sunny v-if="dark" /><Moon v-else /></el-icon>
+      </button>
       <NotificationPanel />
       <el-dropdown trigger="click">
         <span class="user-chip">
-          <el-icon><UserFilled /></el-icon>
-          <span>{{ userLabel }}</span>
-          <el-tag size="small" :type="auth.isExternal ? 'warning' : 'info'" effect="plain">{{ domainLabel }}</el-tag>
+          <span class="avatar">{{ avatarChar }}</span>
+          <span class="user-meta">
+            <span class="user-name">{{ userLabel }}</span>
+            <span class="user-role">{{ roleLabel }}</span>
+          </span>
+          <el-icon class="chev" :size="12"><ArrowDown /></el-icon>
         </span>
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item disabled>
-              {{ auth.user?.roles?.join(' / ') || '—' }}
+              {{ auth.user?.roles?.join(' / ') || '—' }}（{{ domainLabel }}）
             </el-dropdown-item>
             <el-dropdown-item divided @click="onLogout">
               <el-icon><SwitchButton /></el-icon>注销
@@ -65,18 +86,70 @@ async function onLogout() {
 .top-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+/* 方形图标按钮（原型 .icon-btn） */
+.icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-2);
+  padding: 0;
+  transition: background var(--d1), border-color var(--d1), color var(--d1);
+}
+.icon-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  color: var(--text-1);
 }
 .user-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
   cursor: pointer;
-  padding: 4px 8px;
-  border-radius: 4px;
-  color: #303133;
+  padding: 4px 6px 4px 4px;
+  border-radius: var(--r-md);
+  outline: none;
 }
 .user-chip:hover {
-  background: #f5f7fa;
+  background: var(--surface-3);
+}
+.avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3e7bd6, #2453a0);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  flex: none;
+}
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.user-name {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+.user-role {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.chev {
+  color: var(--text-3);
 }
 </style>

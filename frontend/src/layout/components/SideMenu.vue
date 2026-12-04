@@ -2,6 +2,7 @@
 /**
  * 侧边菜单：仅渲染服务端权限元数据允许的路由（auth.hasRoute），
  * 分组/图标/排序来自路由 meta.menu —— 前端不硬编码角色判断（WBS FE 全局约束 3）。
+ * 视觉（HOTE-4）：海军蓝底 + 分组小标题 + 激活项蓝色胶囊与黄铜金左侧指示条（原型 .nav）。
  */
 import { computed } from 'vue'
 import { useRoute, useRouter, type RouteRecordRaw } from 'vue-router'
@@ -61,10 +62,8 @@ function go(item: MenuItem) {
     <el-menu
       :default-active="activeName"
       :collapse="collapsed"
-      background-color="#001529"
-      text-color="#a6adb4"
-      active-text-color="#ffffff"
       :collapse-transition="false"
+      class="nav-menu"
     >
       <template v-for="group in groups" :key="group.title">
         <div v-if="!collapsed" class="menu-group-title">{{ group.title }}</div>
@@ -79,17 +78,65 @@ function go(item: MenuItem) {
 
 <style scoped>
 .side-menu {
-  height: calc(100% - 56px);
+  flex: 1;
+  min-height: 0;
+}
+.nav-menu {
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: #b9c9dc;
+  --el-menu-hover-bg-color: rgba(255, 255, 255, 0.06);
+  --el-menu-active-color: #ffffff;
+  --el-menu-item-height: 36px;
+  border-right: none;
+  padding: 4px 12px 16px;
 }
 .menu-group-title {
-  color: #5b6470;
-  font-size: 12px;
-  padding: 14px 20px 6px;
+  color: #5f7893;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  padding: 16px 10px 6px;
+  white-space: nowrap;
 }
-:deep(.el-menu) {
-  border-right: none;
+:deep(.el-menu-item) {
+  border-radius: var(--r-sm);
+  margin-bottom: 2px;
+  font-size: 13.5px;
+  position: relative;
+  transition: background var(--d1), color var(--d1);
+}
+:deep(.el-menu-item .el-icon) {
+  color: #7e97b5;
+  transition: color var(--d1);
+}
+:deep(.el-menu-item:hover) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+:deep(.el-menu-item:hover .el-icon) {
+  color: #b9d4f0;
 }
 :deep(.el-menu-item.is-active) {
-  background: #1677ff;
+  background: rgba(22, 104, 220, 0.28);
+  color: #fff;
+  font-weight: 600;
+}
+:deep(.el-menu-item.is-active .el-icon) {
+  color: #8fc1f2;
+}
+/* 激活项左侧黄铜金指示条（原型 .nav a.active:before） */
+:deep(.el-menu-item.is-active)::before {
+  content: '';
+  position: absolute;
+  left: -12px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--brass);
+}
+/* 折叠态：隐藏分组标题留下的留白，指示条贴边 */
+.side-menu :deep(.el-menu--collapse .el-menu-item)::before {
+  left: -8px;
 }
 </style>

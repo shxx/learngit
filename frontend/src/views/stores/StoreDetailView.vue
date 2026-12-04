@@ -39,15 +39,16 @@ const STATUS_LABELS: Record<string, string> = {
   CLOSED: '已关闭',
   TERMINATED: '已终止',
 }
-const STATUS_TAG_TYPES: Record<string, string> = {
-  OPEN: 'success',
-  PENDING_OPEN: 'primary',
-  PREPARING: 'info',
-  RENOVATING: 'warning',
-  SUSPENDED: 'danger',
-  CLOSING: 'warning',
-  CLOSED: 'info',
-  TERMINATED: 'danger',
+/** 语义胶囊色（HOTE-4 令牌，与列表页一致） */
+const STATUS_PILL: Record<string, string> = {
+  OPEN: 'green',
+  PENDING_OPEN: 'violet',
+  PREPARING: 'gray',
+  RENOVATING: 'blue',
+  SUSPENDED: 'amber',
+  CLOSING: 'amber',
+  CLOSED: 'gray',
+  TERMINATED: 'gray',
 }
 
 const isClosedOrTerminated = computed(() => detail.value?.status === 'CLOSED' || detail.value?.status === 'TERMINATED')
@@ -145,11 +146,13 @@ onMounted(load)
       <div class="page-card head-card">
         <div class="head-row">
           <div class="head-title">
-            <h3>{{ detail.name }}</h3>
-            <el-tag :type="STATUS_TAG_TYPES[detail.status ?? ''] ?? 'info'">{{ STATUS_LABELS[detail.status ?? ''] ?? detail.status }}</el-tag>
-            <el-tag size="small" effect="plain">{{ detail.code }}</el-tag>
-            <el-tag size="small" type="info" effect="plain">v{{ detail.version }}</el-tag>
-            <el-tag v-if="isClosedOrTerminated" size="small" type="danger">已关闭只读（历史字段不可改）</el-tag>
+            <h1>{{ detail.name }}</h1>
+            <span class="pill" :class="STATUS_PILL[detail.status ?? ''] ?? 'gray'">
+              <span class="dot" />{{ STATUS_LABELS[detail.status ?? ''] ?? detail.status }}
+            </span>
+            <code class="mono">{{ detail.code }}</code>
+            <span class="pill gray">v{{ detail.version }}</span>
+            <span v-if="isClosedOrTerminated" class="pill red">已关闭只读（历史字段不可改）</span>
           </div>
           <div>
             <el-button v-permission.disable="'status:transition'" type="primary" :disabled="isClosedOrTerminated || !statusOptions.length" @click="openTransition">
@@ -176,7 +179,7 @@ onMounted(load)
         </el-descriptions>
 
         <div v-if="detail.compliance_tags?.length" class="tag-block">
-          <el-tag v-for="t in detail.compliance_tags" :key="t.code" type="danger" effect="plain">{{ t.label }}</el-tag>
+          <span v-for="t in detail.compliance_tags" :key="t.code" class="pill red"><span class="dot" />{{ t.label }}</span>
         </div>
       </div>
 
@@ -185,12 +188,12 @@ onMounted(load)
           <div class="page-card">
             <h3 class="card-title">生命周期事件</h3>
             <el-empty v-if="!events.length" description="暂无事件（已关闭门店仍可追加备注类事件）" :image-size="60" />
-            <el-timeline v-else>
+            <el-timeline v-else class="event-timeline">
               <el-timeline-item v-for="ev in events" :key="ev.id" :timestamp="fmtTime(ev.occurred_at)" placement="top">
                 <div class="event-line">
-                  <el-tag size="small" :type="ev.type === 'STATUS_CHANGE' ? 'primary' : 'info'">
+                  <span class="pill" :class="ev.type === 'STATUS_CHANGE' ? 'blue' : 'gray'">
                     {{ ev.type === 'STATUS_CHANGE' ? '状态变更' : '备注' }}
-                  </el-tag>
+                  </span>
                   <span v-if="ev.from_status || ev.to_status" class="event-status">
                     {{ STATUS_LABELS[ev.from_status ?? ''] ?? ev.from_status }} → {{ STATUS_LABELS[ev.to_status ?? ''] ?? ev.to_status }}
                   </span>
@@ -207,15 +210,17 @@ onMounted(load)
             <h3 class="card-title">合法流转目标（9.1 配置，PRD 4.5 状态机）</h3>
             <el-empty v-if="!statusOptions.length" description="当前状态无合法流转（终态）" :image-size="60" />
             <div v-for="t in statusOptions" :key="t.to_status" class="option-row">
-              <el-tag :type="STATUS_TAG_TYPES[t.to_status ?? ''] ?? 'info'">{{ STATUS_LABELS[t.to_status ?? ''] ?? t.to_status }}</el-tag>
-              <el-tag size="small" :type="t.route === 'DIRECT' ? 'success' : 'warning'">
+              <span class="pill" :class="STATUS_PILL[t.to_status ?? ''] ?? 'gray'">
+                <span class="dot" />{{ STATUS_LABELS[t.to_status ?? ''] ?? t.to_status }}
+              </span>
+              <span class="pill" :class="t.route === 'DIRECT' ? 'green' : 'amber'">
                 {{ t.route === 'DIRECT' ? '直接流转' : '需审批（生成变更单）' }}
-              </el-tag>
+              </span>
               <span class="option-role">需角色：{{ t.required_role }}</span>
               <el-tooltip v-if="!t.preconditions_met" :content="(t.missing_items ?? []).join('；')" placement="top">
-                <el-tag size="small" type="danger">前置未满足</el-tag>
+                <span class="pill red">前置未满足</span>
               </el-tooltip>
-              <el-tag v-else size="small" type="success" effect="plain">前置满足</el-tag>
+              <span v-else class="pill green">前置满足</span>
             </div>
             <p class="option-note">店长角色不可执行状态流转（PRD 4.5 规则 2）；按钮按权限元数据自动置灰</p>
           </div>
@@ -280,12 +285,13 @@ onMounted(load)
 <style scoped>
 .head-card {
   margin-bottom: 16px;
+  border-top: 2px solid var(--brass);
 }
 .head-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 .head-title {
   display: flex;
@@ -293,9 +299,11 @@ onMounted(load)
   gap: 8px;
   flex-wrap: wrap;
 }
-.head-title h3 {
+.head-title h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 21px;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
 }
 .desc {
   margin-bottom: 8px;
@@ -304,10 +312,17 @@ onMounted(load)
   margin-top: 8px;
   display: flex;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .card-title {
   margin: 0 0 14px;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.event-timeline :deep(.el-timeline-item__timestamp) {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 .event-line {
   display: flex;
@@ -317,15 +332,16 @@ onMounted(load)
 .event-status {
   font-size: 13px;
   font-weight: 600;
+  color: var(--text-1);
 }
 .event-content {
   font-size: 13px;
-  color: #606266;
+  color: var(--text-2);
   margin-top: 2px;
 }
 .event-operator {
   font-size: 12px;
-  color: #c0c4cc;
+  color: var(--text-3);
   margin-top: 2px;
 }
 .option-row {
@@ -336,11 +352,11 @@ onMounted(load)
   flex-wrap: wrap;
 }
 .option-role {
-  color: #909399;
+  color: var(--text-3);
   font-size: 12px;
 }
 .option-note {
-  color: #c0c4cc;
+  color: var(--text-3);
   font-size: 12px;
   margin: 8px 0 0;
 }

@@ -9,7 +9,7 @@ const route = useRoute()
   <div class="page-card placeholder">
     <el-empty :description="`「${route.meta.title}」页面按 WBS 后续迭代交付（路由与权限元数据已接通）`">
       <template #image>
-        <el-icon :size="64" color="#c0c4cc"><Box /></el-icon>
+        <el-icon :size="64" color="var(--text-3)"><Box /></el-icon>
       </template>
     </el-empty>
   </div>

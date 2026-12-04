@@ -116,16 +116,19 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 
 <template>
   <div class="global-search">
-    <el-input
-      ref="inputRef"
-      v-model="keyword"
-      placeholder="搜索门店编码/名称、变更单号"
-      clearable
-      :prefix-icon="'Search'"
-      @input="scheduleSearch"
-      @keydown="onKeydown"
-      @focus="flatItems.length && (showDropdown = true)"
-    />
+    <div class="search-box" @click="inputRef?.focus()">
+      <el-icon :size="14" class="search-icon"><Search /></el-icon>
+      <input
+        ref="inputRef"
+        v-model="keyword"
+        type="text"
+        placeholder="搜索门店编码 / 名称 / 证照…"
+        @input="scheduleSearch"
+        @keydown="onKeydown"
+        @focus="flatItems.length && (showDropdown = true)"
+      />
+      <kbd>⌘K</kbd>
+    </div>
     <div v-if="showDropdown && flatItems.length" class="search-dropdown">
       <div
         v-for="(item, i) in flatItems"
@@ -138,7 +141,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
         <el-icon><component :is="item.icon" /></el-icon>
         <div class="item-text">
           <div class="item-title">{{ item.title }}</div>
-          <div class="item-desc">{{ item.desc }}</div>
+          <div class="item-desc mono">{{ item.desc }}</div>
         </div>
       </div>
     </div>
@@ -151,47 +154,103 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 <style scoped>
 .global-search {
   position: relative;
-  width: 320px;
+}
+/* 原型 .topbar .search：灰底描边圆角输入框 + 右侧快捷键角标 */
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 6px 12px;
+  width: 250px;
+  color: var(--text-3);
+  cursor: text;
+  transition: border-color var(--d1), box-shadow var(--d1);
+}
+.search-box:hover {
+  border-color: var(--line-2);
+}
+.search-box:focus-within {
+  border-color: var(--primary);
+  box-shadow: var(--ring);
+}
+.search-box input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  width: 100%;
+  color: var(--text-1);
+  font-family: var(--font-sans);
+}
+.search-box input::placeholder {
+  color: var(--text-3);
+}
+.search-box kbd {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 1px 5px;
+  flex: none;
 }
 .search-dropdown {
   position: absolute;
-  top: 40px;
+  top: 42px;
   left: 0;
   right: 0;
-  background: #fff;
-  border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  min-width: 280px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-2);
   z-index: 2100;
   overflow: hidden;
 }
 .search-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 10px;
+  padding: 9px 14px;
   cursor: pointer;
+  color: var(--text-2);
 }
 .search-item.active {
-  background: #f5f7fa;
+  background: var(--surface-2);
 }
 .item-text {
   min-width: 0;
 }
 .item-title {
   font-size: 13px;
-  color: #303133;
+  color: var(--text-1);
+  font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .item-desc {
   font-size: 12px;
-  color: #909399;
+  color: var(--text-3);
 }
 .search-empty {
   padding: 12px;
   text-align: center;
-  color: #909399;
+  color: var(--text-3);
   font-size: 13px;
+}
+@media (max-width: 1080px) {
+  .search-box {
+    width: 150px;
+  }
+  .search-box kbd {
+    display: none;
+  }
 }
 </style>

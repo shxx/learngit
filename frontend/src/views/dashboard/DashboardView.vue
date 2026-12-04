@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 工作台（FE3-03 首版）：KPI 卡片、状态分布、最近动态。
+ * 工作台（FE3-03 首版 + HOTE-4 视觉改版）：台账指标带（黄铜金描线）、状态分布、最近动态。
  * 口径按 PRD 1.3（范围总数/临期/合规异常/我的待审批）；数据来自 12.5 契约接口。
  */
 import { computed, onMounted, ref } from 'vue'
@@ -28,15 +28,16 @@ const STATUS_LABELS: Record<string, string> = {
   TERMINATED: '已终止',
 }
 const STATUS_ORDER = ['OPEN', 'PENDING_OPEN', 'PREPARING', 'RENOVATING', 'SUSPENDED', 'CLOSING', 'CLOSED', 'TERMINATED']
+/** 语义色板（HOTE-4 令牌）：绿=正常、蓝=改造、琥珀=停业、紫=待开业、灰=筹建 */
 const STATUS_COLORS: Record<string, string> = {
-  OPEN: '#67c23a',
-  PENDING_OPEN: '#409eff',
-  PREPARING: '#909399',
-  RENOVATING: '#e6a23c',
-  SUSPENDED: '#f56c6c',
-  CLOSING: '#b88230',
-  CLOSED: '#606266',
-  TERMINATED: '#303133',
+  OPEN: '#16855B',
+  PENDING_OPEN: '#7452C8',
+  PREPARING: '#5D6C81',
+  RENOVATING: '#1668DC',
+  SUSPENDED: '#AD6800',
+  CLOSING: '#D64550',
+  CLOSED: '#46566D',
+  TERMINATED: '#8A97AB',
 }
 
 const statusRows = computed(() => {
@@ -47,16 +48,26 @@ const statusRows = computed(() => {
     label: STATUS_LABELS[status] ?? status,
     count: by[status] ?? 0,
     percent: total > 0 ? Math.round(((by[status] ?? 0) / total) * 100) : 0,
-    color: STATUS_COLORS[status] ?? '#909399',
+    color: STATUS_COLORS[status] ?? '#8A97AB',
   }))
 })
 
 const kpis = computed(() => [
-  { key: 'total', label: '门店总数（范围内）', value: summary.value?.store_total ?? 0, icon: 'OfficeBuilding', color: '#409eff', to: 'store-list' },
-  { key: 'expiring', label: '临期证照（90 天窗）', value: summary.value?.expiring_licenses ?? 0, icon: 'AlarmClock', color: '#e6a23c', to: 'license-list' },
-  { key: 'abnormal', label: '合规异常门店', value: summary.value?.compliance_abnormal ?? 0, icon: 'WarningFilled', color: '#f56c6c', to: 'store-list' },
-  { key: 'pending', label: '我的待审批', value: summary.value?.pending_approvals ?? 0, icon: 'Checked', color: '#67c23a', to: 'approval-box' },
+  { key: 'total', label: '门店总数（范围内）', value: summary.value?.store_total ?? 0, unit: '家', icon: 'OfficeBuilding', tone: 'blue', to: 'store-list' },
+  { key: 'expiring', label: '临期证照（90 天窗）', value: summary.value?.expiring_licenses ?? 0, unit: '件', icon: 'AlarmClock', tone: 'amber', to: 'license-list' },
+  { key: 'abnormal', label: '合规异常门店', value: summary.value?.compliance_abnormal ?? 0, unit: '家', icon: 'WarningFilled', tone: 'red', to: 'store-list' },
+  { key: 'pending', label: '我的待审批', value: summary.value?.pending_approvals ?? 0, unit: '单', icon: 'Checked', tone: 'green', to: 'approval-box' },
 ])
+
+const todayText = computed(() => {
+  const d = new Date()
+  const week = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()]
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} 星期${week}`
+})
+
+function fmtNum(v: number) {
+  return v.toLocaleString('zh-CN')
+}
 
 async function load() {
   loading.value = true
@@ -81,40 +92,55 @@ onMounted(load)
 
 <template>
   <div v-loading="loading" class="dashboard">
-    <el-alert v-if="loadError" :title="loadError" type="error" show-icon @close="loadError = ''" />
+    <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="err-alert" @close="loadError = ''" />
 
-    <div class="kpi-row">
+    <div class="page-head">
+      <div>
+        <h1>工作台</h1>
+        <div class="sub">
+          {{ todayText }}<template v-if="auth.dataScope?.description"> · {{ auth.dataScope.description }}</template>
+        </div>
+      </div>
+    </div>
+
+    <!-- 台账指标带：黄铜金描线 + 大数字（原型 .kpi-band） -->
+    <div class="kpi-band">
       <div
         v-for="k in kpis"
         :key="k.key"
-        class="kpi-card"
+        class="kpi-cell"
         role="link"
         tabindex="0"
         @click="k.to && router.push({ name: k.to })"
         @keyup.enter="k.to && router.push({ name: k.to })"
       >
-        <el-icon :size="28" :color="k.color"><component :is="k.icon" /></el-icon>
-        <div class="kpi-value">{{ k.value }}</div>
-        <div class="kpi-label">{{ k.label }}</div>
+        <div class="kpi-lbl">
+          <span class="kpi-icon" :class="k.tone">
+            <el-icon :size="14"><component :is="k.icon" /></el-icon>
+          </span>
+          {{ k.label }}
+        </div>
+        <div class="kpi-num num">
+          {{ fmtNum(k.value) }}<small>{{ k.unit }}</small>
+        </div>
       </div>
     </div>
 
     <el-row :gutter="16">
       <el-col :span="10">
         <div class="page-card">
-          <h3 class="card-title">门店状态分布</h3>
+          <div class="card-head">
+            <h3 class="card-title">门店状态分布</h3>
+            <span class="card-extra">共 <span class="num">{{ fmtNum(summary?.store_total ?? 0) }}</span> 家</span>
+          </div>
           <el-empty v-if="statusRows.every((r) => r.count === 0)" description="范围内暂无门店" :image-size="60" />
           <div v-else class="status-list">
             <div v-for="row in statusRows" :key="row.status" class="status-row">
               <span class="status-label">{{ row.label }}</span>
-              <el-progress
-                class="status-bar"
-                :percentage="row.percent"
-                :color="row.color"
-                :stroke-width="10"
-                :show-text="false"
-              />
-              <span class="status-count">{{ row.count }}</span>
+              <div class="status-track">
+                <div class="status-fill" :style="{ width: `${row.percent}%`, background: row.color }" />
+              </div>
+              <span class="status-count num">{{ row.count }}</span>
             </div>
           </div>
         </div>
@@ -122,16 +148,19 @@ onMounted(load)
 
       <el-col :span="14">
         <div class="page-card">
-          <h3 class="card-title">最近动态</h3>
+          <div class="card-head">
+            <h3 class="card-title">最近动态</h3>
+            <span class="card-extra">全量</span>
+          </div>
           <el-empty v-if="!summary?.recent_activities?.length" description="暂无动态" :image-size="60" />
-          <el-timeline v-else>
+          <el-timeline v-else class="activity-timeline">
             <el-timeline-item
               v-for="(a, i) in summary.recent_activities"
               :key="i"
               :timestamp="fmtTime(a.occurred_at)"
               placement="top"
             >
-              <span class="activity-store">{{ a.store_name }}（{{ a.store_code }}）</span>
+              <span class="activity-store">{{ a.store_name }}（<span class="mono">{{ a.store_code }}</span>）</span>
               <span class="activity-content">{{ a.content }}</span>
             </el-timeline-item>
           </el-timeline>
@@ -146,67 +175,172 @@ onMounted(load)
 </template>
 
 <style scoped>
-.kpi-row {
+.err-alert {
+  margin-bottom: 12px;
+}
+
+/* —— 台账指标带（原型 .kpi-band：黄铜金上边线 + 分列大数字） —— */
+.kpi-band {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--brass);
+  border-radius: var(--r-lg);
+  box-shadow: var(--sh-1);
   margin-bottom: 16px;
+  overflow: hidden;
 }
-.kpi-card {
-  background: #fff;
-  border-radius: 8px;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.kpi-cell {
+  padding: 16px 20px 18px;
   cursor: pointer;
-  transition: box-shadow 0.2s;
+  transition: background var(--d1);
+  outline: none;
+  min-width: 0;
 }
-.kpi-card:hover {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+.kpi-cell + .kpi-cell {
+  border-left: 1px solid var(--line);
 }
-.kpi-value {
-  font-size: 26px;
+.kpi-cell:hover {
+  background: var(--surface-2);
+}
+.kpi-lbl {
+  font-size: 12px;
+  color: var(--text-3);
+  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.kpi-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.kpi-icon.blue {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+.kpi-icon.amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.kpi-icon.red {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.kpi-icon.green {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.kpi-num {
+  font-size: 27px;
   font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-1);
+  margin-top: 7px;
 }
-.kpi-label {
-  color: #909399;
-  font-size: 13px;
+.kpi-num small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+  margin-left: 4px;
+  font-family: var(--font-sans);
 }
-.card-title {
-  margin: 0 0 14px;
-  font-size: 15px;
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-extra {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* —— 状态分布条（原型：彩色圆角条 + 等宽计数） —— */
+.status-list {
+  margin-top: 4px;
 }
 .status-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+.status-row:last-child {
+  margin-bottom: 0;
 }
 .status-label {
   width: 60px;
   font-size: 13px;
-  color: #606266;
-  flex-shrink: 0;
+  color: var(--text-2);
+  flex: none;
 }
-.status-bar {
+.status-track {
   flex: 1;
+  height: 8px;
+  border-radius: 5px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.status-fill {
+  height: 100%;
+  border-radius: 5px;
+  transition: width var(--d3) var(--ease);
 }
 .status-count {
-  width: 32px;
+  width: 44px;
   text-align: right;
   font-weight: 600;
+  font-size: 13px;
+  color: var(--text-1);
+  flex: none;
+}
+
+.activity-timeline :deep(.el-timeline-item__timestamp) {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 .activity-store {
   font-weight: 600;
   margin-right: 8px;
+  color: var(--text-1);
 }
 .activity-content {
-  color: #606266;
+  color: var(--text-2);
 }
 .scope-note {
   margin-top: 14px;
-  color: #c0c4cc;
+  color: var(--text-3);
   font-size: 12px;
+}
+
+@media (max-width: 1080px) {
+  .kpi-band {
+    grid-template-columns: 1fr 1fr;
+  }
+  .kpi-cell:nth-child(3) {
+    border-left: none;
+  }
+  .kpi-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 640px) {
+  .kpi-band {
+    grid-template-columns: 1fr;
+  }
+  .kpi-cell + .kpi-cell {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
 }
 </style>
