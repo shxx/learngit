@@ -26,7 +26,7 @@ const menuItems = computed<MenuItem[]>(() => {
   const root = routes.find((r) => r.path === '/')
   const children = (root?.children ?? []) as RouteRecordRaw[]
   return children
-    .filter((r) => r.meta?.menu?.inMenu !== false)
+    .filter((r) => !!r.meta?.menu && r.meta.menu.inMenu !== false)
     .filter((r) => typeof r.name === 'string' && auth.hasRoute(r.name as string))
     .map((r) => ({
       name: r.name as string,
