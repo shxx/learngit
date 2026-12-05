@@ -461,9 +461,15 @@
     width: 100%;
   }
 
-  /* 防 iOS 聚焦自动缩放：输入框字号升 16px */
-  .login-input .ant-input {
+  /* 防 iOS 聚焦自动缩放：输入框字号升 16px。
+     特异性须达 (0,2,1) 才能盖过 antd affix-wrapper 内层 input 规则；
+     placeholder 按设计规范维持 14px，不随输入字号放大 */
+  .login-input input.ant-input {
     font-size: 16px;
+  }
+
+  .login-input input.ant-input::placeholder {
+    font-size: 14px;
   }
 
   .login-footer {
