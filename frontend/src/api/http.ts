@@ -222,11 +222,20 @@ export async function request<T>(opts: RequestOptions): Promise<T> {
     }
 
     if (err) {
-      // HTTP 401（契约 40101/40103/40106 以非 2xx 承载，或网关层裸 401）：登录态失效统一处置
+      // HTTP 401 分两类（规范 §3.3）：
+      // a) 网关裸 401 / 信封 40101/40103/40106 → 登录态失效统一处置（清会话 + 跳登录页）；
+      // b) 信封为其他契约码（40102/40104…）→ 按各自码段处置，不按 40101 口径清会话
+      //    （否则 40104 会误清 MFA 中间态导致无法停留重输，40102 会误置「登录已失效」提示）
       if (err.httpStatus === 401) {
         const env = err.envelopeCode
-        const def = env ? ERROR_CODES[env] : undefined
-        disposeAuthExpired(env === 40103 ? 'frozen' : 'expired', `auth-${env ?? 'raw401'}`, def?.message ?? ERROR_CODES[40101].message)
+        const envDef = env ? ERROR_CODES[env] : undefined
+        if (!env || envDef?.segment === 'auth-expired') {
+          disposeAuthExpired(env === 40103 ? 'frozen' : 'expired', `auth-${env ?? 'raw401'}`, envDef?.message ?? ERROR_CODES[40101].message)
+          throw err
+        }
+        const segErr = new ApiError({ code: env, message: err.message, httpStatus: err.httpStatus, traceId: err.traceId, envelopeCode: env })
+        await handleSegment(segErr, endpointByPath(config), config, null)
+        throw segErr
       }
       // 网络层错误（无信封）：非限流码，直接抛出
       throw err
