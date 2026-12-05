@@ -27,6 +27,6 @@ async function back() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg);
+  background: var(--bg-page);
 }
 </style>

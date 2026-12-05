@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * 业务页布局外壳（FE1-01 + HOTE-4 视觉改版）：海军蓝侧栏（权限元数据过滤菜单 + 黄铜金描线）
- * + 白色顶栏（面包屑/全局搜索/通知/账号）+ #F3F5F9 内容区。
+ * 业务页布局外壳（FE1-01 + HOTE-4 视觉改版，令牌已迁移 HOTE-10 基线）：海军蓝侧栏（权限元数据过滤菜单 + 金色描线）
+ * + 白色顶栏（面包屑/全局搜索/通知/账号）+ #F8FAFC 内容区。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -88,13 +88,13 @@ onMounted(() => {
   overflow: hidden;
 }
 
-/* —— 侧栏：海军蓝渐变 + 顶部黄铜金描线（原型 .sidebar） —— */
+/* —— 侧栏：navy 渐变 + 顶部金色描线（DESIGN.md §4.2 / tokens gradientSidebar） —— */
 .app-aside {
   width: var(--sidebar-w);
   flex: none;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, var(--navy-1) 0%, var(--navy-2) 100%);
+  background: var(--gradient-sidebar);
   color: #b8cadc;
   position: relative;
   transition: width var(--d2) var(--ease);
@@ -107,7 +107,7 @@ onMounted(() => {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent 6%, var(--brass) 30%, var(--brass) 70%, transparent 94%);
+  background: linear-gradient(90deg, transparent 6%, var(--gold) 30%, var(--gold) 70%, transparent 94%);
   opacity: 0.85;
   z-index: 1;
 }
@@ -134,7 +134,7 @@ onMounted(() => {
   color: #fff;
   font-weight: 700;
   font-size: 15px;
-  box-shadow: inset 0 0 0 1px rgba(201, 164, 92, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(231, 184, 101, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
   flex: none;
 }
 .brand-text {
@@ -176,8 +176,8 @@ onMounted(() => {
 .app-topbar {
   height: var(--topbar-h);
   flex: none;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-light);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -194,7 +194,7 @@ onMounted(() => {
 }
 .crumb {
   font-size: 12.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
   display: flex;
   align-items: center;
   gap: 7px;
@@ -203,10 +203,10 @@ onMounted(() => {
   overflow: hidden;
 }
 .crumb .sep {
-  color: var(--line-2);
+  color: var(--border);
 }
 .crumb b {
-  color: var(--text-1);
+  color: var(--text-title);
   font-weight: 650;
   font-size: 13px;
 }
@@ -214,21 +214,21 @@ onMounted(() => {
 .icon-btn {
   width: 34px;
   height: 34px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--text-2);
+  color: var(--text-body);
   padding: 0;
   transition: background var(--d1), border-color var(--d1), color var(--d1);
 }
 .icon-btn:hover {
-  background: var(--surface-2);
-  border-color: var(--line-2);
-  color: var(--text-1);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--text-title);
 }
 
 /* —— 内容区 —— */
@@ -236,13 +236,13 @@ onMounted(() => {
   flex: 1;
   overflow-y: auto;
   padding: 20px 24px 28px;
-  background: var(--bg);
+  background: var(--bg-page);
 }
 .data-scope-tip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--text-3);
+  color: var(--text-muted);
   font-size: 12px;
   margin-bottom: 12px;
 }
@@ -255,7 +255,7 @@ onMounted(() => {
     bottom: 0;
     left: 0;
     z-index: 40;
-    box-shadow: var(--sh-3);
+    box-shadow: var(--shadow-3);
   }
   .app-aside.collapsed {
     width: 0;

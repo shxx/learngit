@@ -30,7 +30,7 @@ const TAG_OPTIONS = [
 ]
 const MODE_LABELS: Record<string, string> = { DIRECT: '直营', FRANCHISE: '加盟', MANAGED: '管理输出' }
 const STATUS_LABELS = Object.fromEntries(STATUS_OPTIONS.map((s) => [s.value, s.label]))
-/** 语义胶囊色（HOTE-4 令牌）：绿=正常、蓝=改造、紫=待开业、灰=筹建/关闭、琥珀=停业 */
+/** 语义胶囊色（沿用通用 pill 类，见 main.scss；HOTE-10 基线语义色） */
 const STATUS_PILL: Record<string, string> = {
   OPEN: 'green',
   PENDING_OPEN: 'violet',
@@ -314,7 +314,7 @@ onMounted(() => {
 }
 .fi label {
   font-size: 11px;
-  color: var(--text-2);
+  color: var(--text-body);
   font-weight: 550;
   line-height: 1;
 }
@@ -327,7 +327,7 @@ onMounted(() => {
   padding: 6px 0 16px;
 }
 .table-card :deep(.el-table) {
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
 .scope-alert {
   margin: 12px 18px 0;
@@ -335,17 +335,17 @@ onMounted(() => {
 }
 .store-name {
   font-weight: 550;
-  color: var(--text-1);
+  color: var(--text-title);
 }
 .tag-gap {
   margin-right: 4px;
 }
 .none-tip {
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 .time-text {
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--text-body);
 }
 .pager {
   margin-top: 14px;

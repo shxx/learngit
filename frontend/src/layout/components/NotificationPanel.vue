@@ -101,21 +101,21 @@ function fmtTime(iso?: string) {
   position: relative;
   width: 34px;
   height: 34px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--text-2);
+  color: var(--text-body);
   padding: 0;
   transition: background var(--d1), border-color var(--d1), color var(--d1);
 }
 .icon-btn:hover {
-  background: var(--surface-2);
-  border-color: var(--line-2);
-  color: var(--text-1);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--text-title);
 }
 .badge {
   position: absolute;
@@ -124,7 +124,7 @@ function fmtTime(iso?: string) {
   min-width: 16px;
   height: 16px;
   border-radius: 9px;
-  background: var(--red);
+  background: var(--error);
   color: #fff;
   font-size: 10px;
   font-weight: 700;
@@ -143,12 +143,12 @@ function fmtTime(iso?: string) {
   padding: 10px 14px;
   font-size: 13.5px;
   font-weight: 650;
-  color: var(--text-1);
-  border-bottom: 1px solid var(--line);
+  color: var(--text-title);
+  border-bottom: 1px solid var(--border-light);
 }
 .notice-item {
   padding: 11px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-light);
   cursor: pointer;
   transition: background var(--d1);
 }
@@ -156,7 +156,7 @@ function fmtTime(iso?: string) {
   border-bottom: none;
 }
 .notice-item:hover {
-  background: var(--surface-2);
+  background: var(--bg-subtle);
 }
 .notice-item.unread .title-text {
   font-weight: 600;
@@ -168,15 +168,15 @@ function fmtTime(iso?: string) {
 }
 .title-text {
   font-size: 13px;
-  color: var(--text-1);
+  color: var(--text-title);
 }
 .notice-content {
   font-size: 12px;
-  color: var(--text-2);
+  color: var(--text-body);
   margin: 4px 0;
 }
 .notice-time {
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 </style>

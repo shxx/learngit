@@ -285,7 +285,7 @@ onMounted(load)
 <style scoped>
 .head-card {
   margin-bottom: 16px;
-  border-top: 2px solid var(--brass);
+  border-top: 2px solid var(--gold);
 }
 .head-row {
   display: flex;
@@ -303,7 +303,7 @@ onMounted(load)
   margin: 0;
   font-size: 21px;
   letter-spacing: -0.02em;
-  color: var(--text-1);
+  color: var(--text-title);
 }
 .desc {
   margin-bottom: 8px;
@@ -322,7 +322,7 @@ onMounted(load)
 .event-timeline :deep(.el-timeline-item__timestamp) {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 .event-line {
   display: flex;
@@ -332,16 +332,16 @@ onMounted(load)
 .event-status {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-1);
+  color: var(--text-title);
 }
 .event-content {
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--text-body);
   margin-top: 2px;
 }
 .event-operator {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-muted);
   margin-top: 2px;
 }
 .option-row {
@@ -352,11 +352,11 @@ onMounted(load)
   flex-wrap: wrap;
 }
 .option-role {
-  color: var(--text-3);
+  color: var(--text-muted);
   font-size: 12px;
 }
 .option-note {
-  color: var(--text-3);
+  color: var(--text-muted);
   font-size: 12px;
   margin: 8px 0 0;
 }

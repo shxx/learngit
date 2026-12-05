@@ -160,21 +160,21 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--surface-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
   padding: 6px 12px;
   width: 250px;
-  color: var(--text-3);
+  color: var(--text-muted);
   cursor: text;
   transition: border-color var(--d1), box-shadow var(--d1);
 }
 .search-box:hover {
-  border-color: var(--line-2);
+  border-color: var(--border);
 }
 .search-box:focus-within {
   border-color: var(--primary);
-  box-shadow: var(--ring);
+  box-shadow: var(--focus-ring);
 }
 .search-box input {
   border: none;
@@ -182,19 +182,19 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   outline: none;
   font-size: 13px;
   width: 100%;
-  color: var(--text-1);
+  color: var(--text-title);
   font-family: var(--font-sans);
 }
 .search-box input::placeholder {
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 .search-box kbd {
   margin-left: auto;
   font-family: var(--font-mono);
   font-size: 10px;
-  color: var(--text-3);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
   border-bottom-width: 2px;
   border-radius: 4px;
   padding: 1px 5px;
@@ -206,10 +206,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   left: 0;
   right: 0;
   min-width: 280px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: var(--sh-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
   z-index: 2100;
   overflow: hidden;
 }
@@ -219,17 +219,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
   gap: 10px;
   padding: 9px 14px;
   cursor: pointer;
-  color: var(--text-2);
+  color: var(--text-body);
 }
 .search-item.active {
-  background: var(--surface-2);
+  background: var(--bg-selected);
 }
 .item-text {
   min-width: 0;
 }
 .item-title {
   font-size: 13px;
-  color: var(--text-1);
+  color: var(--text-title);
   font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
@@ -237,12 +237,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 }
 .item-desc {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 .search-empty {
   padding: 12px;
   text-align: center;
-  color: var(--text-3);
+  color: var(--text-muted);
   font-size: 13px;
 }
 @media (max-width: 1080px) {

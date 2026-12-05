@@ -28,16 +28,16 @@ const STATUS_LABELS: Record<string, string> = {
   TERMINATED: '已终止',
 }
 const STATUS_ORDER = ['OPEN', 'PENDING_OPEN', 'PREPARING', 'RENOVATING', 'SUSPENDED', 'CLOSING', 'CLOSED', 'TERMINATED']
-/** 语义色板（HOTE-4 令牌）：绿=正常、蓝=改造、琥珀=停业、紫=待开业、灰=筹建 */
+/** 状态色板（DESIGN.md §2.5 业务状态色表 text 值）：营业中=绿、待开业=蓝、改造中=紫、暂停=琥珀、闭店=橙、终止=红 */
 const STATUS_COLORS: Record<string, string> = {
-  OPEN: '#16855B',
-  PENDING_OPEN: '#7452C8',
-  PREPARING: '#5D6C81',
-  RENOVATING: '#1668DC',
-  SUSPENDED: '#AD6800',
-  CLOSING: '#D64550',
-  CLOSED: '#46566D',
-  TERMINATED: '#8A97AB',
+  OPEN: '#15803D',
+  PENDING_OPEN: '#1D4ED8',
+  PREPARING: '#475569',
+  RENOVATING: '#6D28D9',
+  SUSPENDED: '#B45309',
+  CLOSING: '#C2410C',
+  CLOSED: '#64748B',
+  TERMINATED: '#DC2626',
 }
 
 const statusRows = computed(() => {
@@ -48,7 +48,7 @@ const statusRows = computed(() => {
     label: STATUS_LABELS[status] ?? status,
     count: by[status] ?? 0,
     percent: total > 0 ? Math.round(((by[status] ?? 0) / total) * 100) : 0,
-    color: STATUS_COLORS[status] ?? '#8A97AB',
+    color: STATUS_COLORS[status] ?? '#94A3B8',
   }))
 })
 
@@ -183,11 +183,11 @@ onMounted(load)
 .kpi-band {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-top: 2px solid var(--brass);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-1);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-top: 2px solid var(--gold);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
   margin-bottom: 16px;
   overflow: hidden;
 }
@@ -199,14 +199,14 @@ onMounted(load)
   min-width: 0;
 }
 .kpi-cell + .kpi-cell {
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border-light);
 }
 .kpi-cell:hover {
-  background: var(--surface-2);
+  background: var(--bg-subtle);
 }
 .kpi-lbl {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-muted);
   font-weight: 550;
   display: flex;
   align-items: center;
@@ -216,39 +216,39 @@ onMounted(load)
 .kpi-icon {
   width: 22px;
   height: 22px;
-  border-radius: var(--r-xs);
+  border-radius: var(--radius-xs);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
 }
 .kpi-icon.blue {
-  background: var(--blue-bg);
-  color: var(--blue);
+  background: var(--accent-blue-bg);
+  color: var(--accent-blue-text);
 }
 .kpi-icon.amber {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: var(--warning-bg);
+  color: var(--warning-text);
 }
 .kpi-icon.red {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--error-bg);
+  color: var(--error-text);
 }
 .kpi-icon.green {
-  background: var(--green-bg);
-  color: var(--green);
+  background: var(--success-bg);
+  color: var(--success-text);
 }
 .kpi-num {
   font-size: 27px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--text-1);
+  color: var(--text-title);
   margin-top: 7px;
 }
 .kpi-num small {
   font-size: 12px;
   font-weight: 500;
-  color: var(--text-3);
+  color: var(--text-muted);
   margin-left: 4px;
   font-family: var(--font-sans);
 }
@@ -261,7 +261,7 @@ onMounted(load)
 }
 .card-extra {
   font-size: 12px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 
 /* —— 状态分布条（原型：彩色圆角条 + 等宽计数） —— */
@@ -280,14 +280,14 @@ onMounted(load)
 .status-label {
   width: 60px;
   font-size: 13px;
-  color: var(--text-2);
+  color: var(--text-body);
   flex: none;
 }
 .status-track {
   flex: 1;
   height: 8px;
   border-radius: 5px;
-  background: var(--surface-3);
+  background: var(--bg-subtle);
   overflow: hidden;
 }
 .status-fill {
@@ -300,26 +300,26 @@ onMounted(load)
   text-align: right;
   font-weight: 600;
   font-size: 13px;
-  color: var(--text-1);
+  color: var(--text-title);
   flex: none;
 }
 
 .activity-timeline :deep(.el-timeline-item__timestamp) {
   font-family: var(--font-mono);
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 .activity-store {
   font-weight: 600;
   margin-right: 8px;
-  color: var(--text-1);
+  color: var(--text-title);
 }
 .activity-content {
-  color: var(--text-2);
+  color: var(--text-body);
 }
 .scope-note {
   margin-top: 14px;
-  color: var(--text-3);
+  color: var(--text-muted);
   font-size: 12px;
 }
 
@@ -331,7 +331,7 @@ onMounted(load)
     border-left: none;
   }
   .kpi-cell:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border-light);
   }
 }
 @media (max-width: 640px) {
@@ -340,7 +340,7 @@ onMounted(load)
   }
   .kpi-cell + .kpi-cell {
     border-left: none;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border-light);
   }
 }
 </style>

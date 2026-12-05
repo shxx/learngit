@@ -92,21 +92,21 @@ async function onLogout() {
 .icon-btn {
   width: 34px;
   height: 34px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  background: var(--bg-surface);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--text-2);
+  color: var(--text-body);
   padding: 0;
   transition: background var(--d1), border-color var(--d1), color var(--d1);
 }
 .icon-btn:hover {
-  background: var(--surface-2);
-  border-color: var(--line-2);
-  color: var(--text-1);
+  background: var(--bg-subtle);
+  border-color: var(--border);
+  color: var(--text-title);
 }
 .user-chip {
   display: inline-flex;
@@ -114,11 +114,11 @@ async function onLogout() {
   gap: 9px;
   cursor: pointer;
   padding: 4px 6px 4px 4px;
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   outline: none;
 }
 .user-chip:hover {
-  background: var(--surface-3);
+  background: var(--bg-subtle);
 }
 .avatar {
   width: 32px;
@@ -141,15 +141,15 @@ async function onLogout() {
 .user-name {
   font-size: 13px;
   font-weight: 650;
-  color: var(--text-1);
+  color: var(--text-title);
   white-space: nowrap;
 }
 .user-role {
   font-size: 10.5px;
-  color: var(--text-3);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 .chev {
-  color: var(--text-3);
+  color: var(--text-muted);
 }
 </style>
