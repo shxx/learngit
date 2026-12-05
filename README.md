@@ -1,5 +1,18 @@
 # 酒店门店台账管理系统
 
+统一的门店主数据与全过程记录平台。本仓库同时包含后端模块化单体与两套前端工程：
+
+| 模块 | 位置 | 技术栈 / 说明 |
+| --- | --- | --- |
+| 后端单体 | `platform/` `modules/` `apps/` `pom.xml` `docker-compose.yml` | Java 17 · Spring Boot · Flyway · MySQL 8（admin-app 8080 / open-api 8081） |
+| Web 前端 v1 | `frontend/` | Vue 3 · Element Plus · pnpm（契约驱动 Mock，HOTE-3/HOTE-4） |
+| Web 前端 v2（React 版） | 仓库根目录 | Vite 5 · React 18 · Ant Design 5（首版交付登录页，HOTE-6） |
+| 契约文档 | `docs/contracts/` | PRD v1.2 / API 文档 / openapi.yaml / 鉴权与错误码规范 |
+
+---
+
+# 台账系统 · 后端 + 前端 v1
+
 统一的门店主数据与全过程记录平台。后端采用**模块化单体（modular monolith）**：`admin-app` 为管理端单体应用（端口 8080），`open-api` 为独立部署的对外开放网关（端口 8081，HMAC 通道），二者共用同一套业务模块与数据库迁移，通过启动扫描范围隔离组件。
 
 契约三件套 v1.0（PRD v1.2 / API 接口文档 / API 出入参字段明细 / 接口鉴权与通用错误码规范 / 技术架构 / 开发任务拆解）已归档至 [`docs/contracts`](docs/contracts)。接口字段、错误码、数据模型均以契约为准。
@@ -187,6 +200,62 @@ Linux/CI 上新版 Docker 同样支持 1.44，CI 已统一追加该参数。
 
 ## 分支与契约
 
-- 开发分支：`agent/agent/01a23fc9`
+- 开发分支：`agent/agent/01a23fc9`（后端骨架）/ `agent/agent/01a240a1`（前端 v1 最新，均已合入 master）
 - 契约目录：`docs/contracts/`
 - 代码结构：`platform/`（底座）、`modules/`（业务模块）、`apps/`（可部署应用）
+
+---
+
+# Web 前端 v2 · React 版（首版登录页）
+
+
+B 端内部管理系统（门店店长 / 值班经理 / 集团督导使用）。当前首版交付 **登录页**，工作台为占位页。
+
+## 技术栈
+
+- Vite 5 + React 18 + TypeScript
+- Ant Design 5（主题 token 一次集中配置，见 `src/theme.ts`）
+- react-router-dom 6
+
+## 本地运行
+
+```bash
+npm install
+npm run dev       # http://localhost:5173
+```
+
+生产构建与预览：
+
+```bash
+npm run build     # tsc 类型检查 + vite 构建，产物在 dist/
+npm run preview
+```
+
+## Mock 登录账号
+
+登录接口当前为前端 mock（`src/services/auth.ts`），接入真实网关时仅需替换该文件实现：
+
+| 账号 | 密码 | 结果 |
+| --- | --- | --- |
+| `SH0136` | `123456` | 成功，跳转工作台 |
+| 其他任意组合 | — | 失败，toast 提示并保留输入 |
+
+## 设计稿
+
+依据 issue HOTE-6 设计师视觉方案与三张渲染图（桌面全貌 / 组件四态 / 移动端）实现。设计 token 集中在两处，改值需同步：
+
+- CSS 变量：`src/styles/global.css`（:root）
+- antd 主题：`src/theme.ts`
+
+## 目录结构
+
+```
+src/
+  main.tsx               入口（ConfigProvider 全局主题 + 路由）
+  App.tsx                路由：/login、/workbench
+  theme.ts               antd 主题 token
+  styles/global.css      :root 设计 token + 基础样式
+  services/auth.ts       mock 登录 + 记住账号（localStorage 只存账号）
+  pages/login/           登录页（布局、四态、校验、响应式）
+  pages/workbench/       工作台占位页
+```

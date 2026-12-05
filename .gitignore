@@ -1,5 +1,14 @@
+# Java 后端
 target/
 !.mvn/wrapper/maven-wrapper.jar
+
+# Node / 前端（根目录 React 应用与 frontend/）
+node_modules/
+dist/
+*.local
+npm-debug.log*
+
+# IDE / 系统 / 本地环境
 .idea/
 *.iml
 .vscode/
