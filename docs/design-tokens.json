@@ -1,0 +1,303 @@
+{
+  "$schema": "https://design-tokens.org/draft-01",
+  "meta": {
+    "name": "酒店门店台账管理系统 Design Tokens",
+    "version": "1.0.0",
+    "date": "2026-12-05",
+    "owner": "设计师-数字人（HOTE-10）",
+    "sourceOfTruth": "HOTE-6 已验收登录页视觉方案（src/styles/global.css + src/theme.ts），不引入新风格",
+    "consumers": ["docs/DESIGN.md", "frontend/src/styles/main.scss（迁移映射见 migration）"],
+    "usage": "色值改动必须先改本文件与 docs/DESIGN.md，再同步代码，禁止散落硬编码"
+  },
+  "color": {
+    "brand": {
+      "primary": "#2563EB",
+      "primaryHover": "#1D4ED8",
+      "primaryActive": "#1E40AF",
+      "primaryDisabledBg": "#A9C0F5",
+      "primaryRing": "rgba(37, 99, 235, 0.14)",
+      "primaryTint": "#EFF4FF",
+      "primaryPlainBorder": "#BED0F9",
+      "primaryGlow": "0 2px 8px rgba(29, 78, 216, 0.28)"
+    },
+    "navy": {
+      "900": "#0A1F44",
+      "600": "#10316B",
+      "400": "#1C4FA8",
+      "bannerEnd": "#143B80",
+      "gradientBrandPane": "linear-gradient(155deg, #0A1F44 0%, #10316B 55%, #1C4FA8 100%)",
+      "gradientSidebar": "linear-gradient(160deg, #0A1F44 0%, #10316B 100%)"
+    },
+    "gold": {
+      "base": "#E7B865",
+      "usage": "品牌区点缀/侧栏选中指示/关键指标强调，禁止作为大面积底色，禁止用于表单区正文"
+    },
+    "neutral": {
+      "textTitle": "#0F172A",
+      "textLabel": "#334155",
+      "textBody": "#475569",
+      "textMuted": "#94A3B8",
+      "textOnNavy": "#FFFFFF",
+      "textOnNavySecondary": "rgba(255, 255, 255, 0.78)",
+      "textOnNavyMuted": "rgba(255, 255, 255, 0.55)",
+      "textInverseDisabled": "#FFFFFF",
+      "border": "#CBD5E1",
+      "borderLight": "#E2E8F0",
+      "borderExtraLight": "#F1F5F9",
+      "bgPage": "#F8FAFC",
+      "bgInput": "#FFFFFF",
+      "bgSurface": "#FFFFFF",
+      "bgSubtle": "#F1F5F9",
+      "bgHoverRow": "#F1F5F9",
+      "bgHoverControl": "#F1F5F9",
+      "bgSelected": "#EFF4FF",
+      "canvasMobile": "#E2E8F0",
+      "overlayScrim": "rgba(15, 23, 42, 0.5)",
+      "borderNavyLine": "rgba(255, 255, 255, 0.06)"
+    },
+    "semantic": {
+      "success": { "base": "#16A34A", "text": "#15803D", "bg": "#F0FDF4", "border": "#BBF7D0" },
+      "warning": { "base": "#D97706", "text": "#B45309", "bg": "#FFFBEB", "border": "#FDE68A" },
+      "error": { "base": "#DC2626", "text": "#DC2626", "bg": "#FEF2F2", "border": "#FECACA", "ring": "rgba(220, 38, 38, 0.12)" },
+      "info": { "base": "#64748B", "text": "#475569", "bg": "#F1F5F9", "border": "#E2E8F0" },
+      "accent": { "blue": "#2563EB", "violet": "#7C3AED", "orange": "#EA580C" }
+    },
+    "statusTags": {
+      "storeStatus": {
+        "筹建中": { "text": "#475569", "bg": "#F1F5F9", "border": "#E2E8F0" },
+        "待开业": { "text": "#1D4ED8", "bg": "#EFF6FF", "border": "#BFDBFE" },
+        "营业中": { "text": "#15803D", "bg": "#F0FDF4", "border": "#BBF7D0" },
+        "改造中": { "text": "#6D28D9", "bg": "#F5F3FF", "border": "#DDD6FE" },
+        "暂停营业": { "text": "#B45309", "bg": "#FFFBEB", "border": "#FDE68A" },
+        "闭店中": { "text": "#C2410C", "bg": "#FFF7ED", "border": "#FED7AA" },
+        "已关闭": { "text": "#64748B", "bg": "#F8FAFC", "border": "#E2E8F0" },
+        "已终止": { "text": "#DC2626", "bg": "#FEF2F2", "border": "#FECACA" }
+      },
+      "licenseStatus": {
+        "有效": { "text": "#15803D", "bg": "#F0FDF4", "border": "#BBF7D0" },
+        "临期": { "text": "#B45309", "bg": "#FFFBEB", "border": "#FDE68A" },
+        "已过期": { "text": "#DC2626", "bg": "#FEF2F2", "border": "#FECACA" },
+        "已注销": { "text": "#64748B", "bg": "#F8FAFC", "border": "#E2E8F0" }
+      },
+      "contractStatus": {
+        "生效中": { "text": "#15803D", "bg": "#F0FDF4", "border": "#BBF7D0" },
+        "即将到期": { "text": "#B45309", "bg": "#FFFBEB", "border": "#FDE68A" },
+        "已到期": { "text": "#DC2626", "bg": "#FEF2F2", "border": "#FECACA" },
+        "已终止": { "text": "#64748B", "bg": "#F8FAFC", "border": "#E2E8F0" },
+        "已续约": { "text": "#1D4ED8", "bg": "#EFF6FF", "border": "#BFDBFE" }
+      },
+      "complianceBadge": {
+        "合规异常": { "text": "#DC2626", "bg": "#FEF2F2", "border": "#FECACA" }
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": "-apple-system, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif",
+    "fontFamilyMono": "'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace",
+    "numeric": "数据列与编码启用 font-variant-numeric: tabular-nums",
+    "scale": {
+      "caption": { "size": 12, "lineHeight": 16, "weight": 400, "usage": "辅助说明/时间戳/错误文案" },
+      "secondary": { "size": 13, "lineHeight": 20, "weight": 400, "usage": "次要说明/表格辅助列" },
+      "body": { "size": 14, "lineHeight": 22, "weight": 400, "usage": "正文/表格/表单默认字号（Element Plus 默认）" },
+      "bodyEmphasis": { "size": 15, "lineHeight": 22, "weight": 500, "usage": "强调段落/卡片摘要" },
+      "menuItem": { "size": 14, "lineHeight": 20, "weight": 500, "usage": "导航菜单/标签页标题" },
+      "sectionTitle": { "size": 16, "lineHeight": 24, "weight": 600, "usage": "卡片标题/分区标题" },
+      "pageTitle": { "size": 20, "lineHeight": 28, "weight": 600, "usage": "页面主标题" },
+      "authTitle": { "size": 26, "lineHeight": 34, "weight": 700, "usage": "登录页表单标题（沿用 HOTE-6）" },
+      "brandSlogan": { "size": 38, "lineHeight": 48, "weight": 700, "usage": "登录页品牌区标语（仅品牌区）" }
+    }
+  },
+  "spacing": {
+    "base": 4,
+    "scale": [4, 8, 12, 16, 20, 24, 32, 40, 48, 56, 64, 96],
+    "usage": {
+      "iconToText": 8,
+      "inlineGap": 12,
+      "componentGroupGap": 16,
+      "cardPadding": 24,
+      "cardPaddingDense": 20,
+      "pagePadding": 24,
+      "sectionGap": 24,
+      "formLabelToField": 8,
+      "formFieldGap": 20,
+      "formSectionGap": 32,
+      "buttonGroupGap": 12,
+      "dialogBodyPadding": 24,
+      "loginBodyPadding": "96px 40px",
+      "loginBrandTopPadding": "56px 64px 0",
+      "loginBrandSidePadding": "0 80px 0 64px",
+      "loginBrandFooterPadding": "52px 64px 48px"
+    }
+  },
+  "layout": {
+    "designCanvas": 1440,
+    "contentMinWidth": 1280,
+    "sidebar": { "width": 236, "collapsedWidth": 64, "background": "navy.gradientSidebar", "topAccent": "2px 金色描线（顶部 6%~94% 渐隐，沿用现状）" },
+    "topbar": { "height": 58, "background": "#FFFFFF", "borderBottom": "1px solid #E2E8F0" },
+    "contentPadding": 24,
+    "grid": { "columns": 12, "gutter": 16 },
+    "login": {
+      "brandSplit": "55%",
+      "formPaneMinWidth": 460,
+      "formWidth": 400,
+      "controlHeight": 44,
+      "titleFontSize": 26,
+      "breakpoints": { "dualPane": ">=1101px", "singlePane": "<=1100px 隐藏品牌区", "mobile": "<=480px 顶部 88px 品牌横幅卡片，圆角 16px，外层画布 #E2E8F0" }
+    }
+  },
+  "radius": {
+    "xs": 4, "sm": 6, "md": 10, "lg": 12, "xl": 16, "pill": 999,
+    "usage": {
+      "control": "10px —— 所有可点击控件（按钮/输入框/下拉框）统一值，与已验收登录页一致",
+      "card": "12px", "dialog": "12px", "tag": "4px", "checkbox": "4px",
+      "mobileBanner": "16px", "avatarLogo": "10px"
+    }
+  },
+  "shadow": {
+    "level1": "0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06)",
+    "level2": "0 3px 10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)",
+    "level3": "0 16px 44px rgba(10, 31, 68, 0.18), 0 4px 12px rgba(10, 31, 68, 0.10)",
+    "primaryHover": "0 2px 8px rgba(29, 78, 216, 0.28)",
+    "focusRing": "0 0 0 3px rgba(37, 99, 235, 0.14)",
+    "focusRingError": "0 0 0 3px rgba(220, 38, 38, 0.12)",
+    "usage": { "card": "level1", "hoverOrDropdown": "level2", "modalOrDrawer": "level3" }
+  },
+  "motion": {
+    "duration": { "fast": 150, "standard": 250, "slow": 400, "spinner": 800 },
+    "easing": { "default": "cubic-bezier(0.2, 0.7, 0.3, 1)", "linear": "linear" },
+    "rules": {
+      "controlStateChange": "150ms（hover/focus/颜色/描边）",
+      "panelAndDialog": "250ms 淡入 + translateY(8px→0) / 关闭反向",
+      "pageTransition": "400ms 淡入（内容区，不做水平位移）",
+      "buttonPress": "active 时 transform: scale(0.99)，与已验收登录页一致",
+      "sidebarCollapse": "250ms 宽度过渡",
+      "skeletonShimmer": "1.6s 线性循环，渐变 rgba(226,232,240,0)→rgba(226,232,240,0.8)→rgba(226,232,240,0)",
+      "prefersReducedMotion": "@media (prefers-reduced-motion: reduce) 下所有非必要动效时长归 0"
+    }
+  },
+  "elementPlus": {
+    "note": "覆盖 main.scss :root 变量；light-3/5/7/8 为品牌色混白 30%/50%/70%/80% 的计算值，light-9 与 dark-2 对齐已验收 tint/hover 值",
+    "light": {
+      "--el-color-primary": "#2563EB",
+      "--el-color-primary-light-3": "#6692F1",
+      "--el-color-primary-light-5": "#92B1F5",
+      "--el-color-primary-light-7": "#BED0F9",
+      "--el-color-primary-light-8": "#D3E0FB",
+      "--el-color-primary-light-9": "#EFF4FF",
+      "--el-color-primary-dark-2": "#1D4ED8",
+      "--el-color-success": "#16A34A",
+      "--el-color-success-light-3": "#5CBF80",
+      "--el-color-success-light-5": "#92D1A5",
+      "--el-color-success-light-7": "#BEE3C9",
+      "--el-color-success-light-8": "#D3ECDB",
+      "--el-color-success-light-9": "#F0FDF4",
+      "--el-color-success-dark-2": "#15803D",
+      "--el-color-warning": "#D97706",
+      "--el-color-warning-light-3": "#E4A051",
+      "--el-color-warning-light-5": "#ECBB83",
+      "--el-color-warning-light-7": "#F4D6B4",
+      "--el-color-warning-light-8": "#F7E4CD",
+      "--el-color-warning-light-9": "#FFFBEB",
+      "--el-color-warning-dark-2": "#B45309",
+      "--el-color-danger": "#DC2626",
+      "--el-color-danger-light-3": "#E76767",
+      "--el-color-danger-light-5": "#EE9393",
+      "--el-color-danger-light-7": "#F5BEBE",
+      "--el-color-danger-light-8": "#F8D3D3",
+      "--el-color-danger-light-9": "#FEF2F2",
+      "--el-color-danger-dark-2": "#B01E1E",
+      "--el-color-error": "#DC2626",
+      "--el-color-error-light-3": "#E76767",
+      "--el-color-error-light-5": "#EE9393",
+      "--el-color-error-light-7": "#F5BEBE",
+      "--el-color-error-light-8": "#F8D3D3",
+      "--el-color-error-light-9": "#FEF2F2",
+      "--el-color-error-dark-2": "#B01E1E",
+      "--el-color-info": "#64748B",
+      "--el-color-info-light-3": "#939EAE",
+      "--el-color-info-light-5": "#B2BAC5",
+      "--el-color-info-light-7": "#D1D5DC",
+      "--el-color-info-light-8": "#E0E3E8",
+      "--el-color-info-light-9": "#F1F5F9",
+      "--el-color-info-dark-2": "#475569",
+      "--el-text-color-primary": "#0F172A",
+      "--el-text-color-regular": "#334155",
+      "--el-text-color-secondary": "#475569",
+      "--el-text-color-placeholder": "#94A3B8",
+      "--el-text-color-disabled": "#94A3B8",
+      "--el-border-color": "#CBD5E1",
+      "--el-border-color-light": "#E2E8F0",
+      "--el-border-color-lighter": "#E2E8F0",
+      "--el-border-color-extra-light": "#F1F5F9",
+      "--el-fill-color": "#F1F5F9",
+      "--el-fill-color-light": "#F1F5F9",
+      "--el-fill-color-lighter": "#F8FAFC",
+      "--el-fill-color-extra-light": "#F8FAFC",
+      "--el-fill-color-blank": "#FFFFFF",
+      "--el-bg-color": "#FFFFFF",
+      "--el-bg-color-page": "#F8FAFC",
+      "--el-bg-color-overlay": "#FFFFFF",
+      "--el-border-radius-base": "10px",
+      "--el-border-radius-small": "6px",
+      "--el-border-radius-round": "999px",
+      "--el-box-shadow": "0 3px 10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)",
+      "--el-box-shadow-light": "0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.06)",
+      "--el-box-shadow-dark": "0 16px 44px rgba(10, 31, 68, 0.18), 0 4px 12px rgba(10, 31, 68, 0.10)",
+      "--el-dialog-border-radius": "12px",
+      "--el-table-border-color": "#E2E8F0",
+      "--el-table-header-bg-color": "#F8FAFC",
+      "--el-table-header-text-color": "#475569",
+      "--el-table-row-hover-bg-color": "#F1F5F9",
+      "--el-table-text-color": "#334155"
+    }
+  },
+  "componentSizing": {
+    "controlHeight": { "default": 44, "small": 32, "large": 44 },
+    "tableRowHeight": { "default": 48, "compact": 40 },
+    "tableHeaderHeight": 44,
+    "tagHeight": 24,
+    "menuItemHeight": 40,
+    "pagination": { "defaultPageSize": 20, "pageSizeOptions": [10, 20, 50, 100], "align": "right" },
+    "dialogWidth": { "sm": 480, "md": 640, "lg": 800, "xl": 960 },
+    "formLabelAlign": "top",
+    "formLabelWeight": 500
+  },
+  "migration": {
+    "note": "frontend/src/styles/main.scss（HOTE-4 旧令牌）→ 本基线的替换映射；frontend/src/views/login/LoginView.vue 应改为集成 HOTE-6 登录页视觉（HOTE-9 进行中）",
+    "colorMap": {
+      "--primary: #1668dc": "--primary: #2563EB",
+      "--primary-h: #0e55bc": "--primary-hover: #1D4ED8",
+      "--primary-a: #0a489e": "--primary-active: #1E40AF",
+      "--primary-bg: #ebf2fe": "--primary-tint: #EFF4FF",
+      "--primary-line: #b9d3f7": "--primary-plain-border: #BED0F9",
+      "--navy-1: #0c2340": "--navy-900: #0A1F44",
+      "--navy-2: #123253": "--navy-600: #10316B",
+      "--navy-3: #1b4068": "--navy-400: #1C4FA8",
+      "--brass: #c9a45c": "--gold: #E7B865",
+      "--brass-deep: #a9853c": "--gold-deep: #C9973F（如需深金，仅用于描边）",
+      "--text-1: #17233b": "--text-title: #0F172A",
+      "--text-2: #46566d": "--text-body: #475569",
+      "--text-3: #8a97ab": "--text-muted: #94A3B8",
+      "--line: #e5eaf1": "--border-light: #E2E8F0",
+      "--line-2: #d8dfe9": "--border: #CBD5E1",
+      "--bg: #f3f5f9": "--bg-page: #F8FAFC",
+      "--red: #d64550": "--error: #DC2626",
+      "--green: #16855b": "--success: #16A34A",
+      "--amber: #ad6800": "--warning: #D97706",
+      "--blue: #1668dc": "--accent-blue: #2563EB",
+      "--violet: #7452c8": "--accent-violet: #7C3AED",
+      "--gray: #5d6c81": "--info: #64748B",
+      "--ring: rgba(22, 104, 220, 0.2)": "--focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.14)"
+    },
+    "radiusMap": {
+      "--r-xs: 5px": "--radius-xs: 4px",
+      "--r-sm: 7px": "--radius-sm: 6px（EP small）/ 控件统一 10px",
+      "--el-border-radius-base: 7px": "--el-border-radius-base: 10px",
+      "--r-lg: 14px": "--radius-lg: 12px（卡片/弹窗）",
+      "--r-xl: 18px": "--radius-xl: 16px（移动端品牌横幅）"
+    },
+    "controlHeightMap": {
+      "default 32px（EP 默认）": "44px —— 覆盖 --el-component-size: 44px；small 用 32px"
+    }
+  }
+}
