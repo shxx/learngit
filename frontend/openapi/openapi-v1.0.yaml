@@ -6,8 +6,9 @@ info:
     酒店门店台账管理系统 OpenAPI 3.0.3 规范，由契约三件套 v1.0（API 接口文档、API 接口出入参字段明细、接口鉴权与通用错误码规范，均为 2026-12-04 评审冻结稿）导出，作为 M0 开发基线。
 
     - 字段命名、类型、必填与枚举以《API 接口出入参字段明细 v1.0》为准；模块分组与接口清单以《API 接口文档 v1.0》为准；鉴权通道与错误码以《接口鉴权与通用错误码规范 v1.0》为准。
-    - 覆盖字段明细文档全部 112 个接口（16.6 双入口计 1、17.9 双方法各计 1）；其中 17.9 同时定义 POST 与 GET 两种方法（+1），16.6 同时定义 admin 与 open-api 两个入口路径（+1），故本文件共 114 个 operation。
-    - 响应统一信封 {code, message, data, trace_id}，code=0 成功；业务错误码共 33 个（含预留未启用 40105/40915），统一以 default 错误响应挂载。
+    - 覆盖字段明细文档全部 112 个接口（16.6 双入口计 1、17.9 双方法各计 1）；其中 17.9 同时定义 POST 与 GET 两种方法（+1），16.6 同时定义 admin 与 open-api 两个入口路径（+1），故 M0 基线共 114 个 operation。
+    - HOTE-14 飞书三方登录增量：新增 2 个 operation（GET /v1/auth/feishu/authorize、POST /v1/auth/feishu/callback，见 §7.1/7.2 契约），现共 116 个 operation；不复用 /v1/auth/sso/*（集团 SSO 占位）。
+    - 响应统一信封 {code, message, data, trace_id}，code=0 成功；业务错误码 M0 共 33 个（含预留未启用 40105/40915），HOTE-14 新增 40107/40108/40307 三码（预留位不动），统一以 default 错误响应挂载。
     - admin-app 基础路径 {{ADMIN_BASE}}/v1，本文件落地为 /api/admin/v1/...；open-api 基础路径 {{OPEN_BASE}}/v1，落地为 /open-api/v1/...；Webhook 出站投递（15.13）目标为下游应用 webhook_url，本文件以占位路径 /webhooks/event-delivery 描述其请求契约。
     - 敏感字段（🔒）：admin 端未授权返回 "***"；open-api 端未授权字段不返回（字段过滤而非报错）。
     - 全部 admin 写接口支持 header Idempotency-Key（UUID，24h 内同键重放返回首次结果）。
@@ -178,6 +179,62 @@ paths:
                           expires_in: { type: integer, description: 有效秒数 }
                           user: { $ref: '#/components/schemas/UserInfo' }
                           redirect_url: { type: string, description: 前端回跳地址 }
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/feishu/authorize:
+    get:
+      tags: [认证与权限（AUTH）]
+      summary: 飞书登录入口（匿名，302 跳转飞书授权页）
+      description: '权限：匿名。OAuth2 授权码模式：服务端生成 128bit state 落库（TTL 300s、原子一次性消费），302 跳转飞书授权页。redirect_url 仅接受本站相对路径（以 / 开头且非 //），非法→40001；飞书登录未启用/凭证未配置→50301。HOTE-14 新增接口，不复用 /v1/auth/sso/*（集团 SSO 占位）。'
+      operationId: feishuAuthorize
+      security: []
+      parameters:
+        - name: redirect_url
+          in: query
+          required: false
+          schema: { type: string }
+          description: 登录成功后前端回跳地址（本站相对路径白名单，随 state 落库原样返回）
+      responses:
+        '302':
+          description: 跳转飞书授权页（无 JSON body），Location 携带 client_id / redirect_uri / state
+        default: { $ref: '#/components/responses/Error' }
+  /api/admin/v1/auth/feishu/callback:
+    post:
+      tags: [认证与权限（AUTH）]
+      summary: 飞书授权码换登录态（匿名）
+      description: '权限：匿名。前端回调页 POST {code,state}；服务端原子消费 state、换 token、取 union_id、绑定/自动建号、准入校验、复用 TokenService 签 JWT。错误码：40001 参数缺失 / 40107 state 无效或过期或已消费 / 40108 飞书换 token 失败（code 无效、过期、重放）/ 40103 绑定账号冻结或过期 / 40307 准入拦截（账号无任何角色）/ 50301 飞书接口超时或不可用 / 42901 限流。HOTE-14 新增接口，token 字段名统一为 access_token（与后端真实输出一致）。'
+      operationId: feishuCallback
+      # 前端回调页需按错误码就地展示提示条（设计稿 4 类文案），跳过全局逐码段/401 自动跳登录处置
+      x-skip-global-handling: true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state]
+              properties:
+                code: { type: string, description: 飞书回调页 query 中的授权码，一次性 }
+                state: { type: string, description: 飞书回调页 query 中的 state，服务端校验并原子消费 }
+      responses:
+        '200':
+          description: 登录成功，签发业务访问 token
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          access_token: { type: string, description: 业务访问 token（前端新增 completeFeishuCallback 直接读取此字段，不改既有 res.token 路径） }
+                          token_type: { type: string, description: 固定 Bearer }
+                          expires_in: { type: integer, description: token 有效秒数 }
+                          user: { $ref: '#/components/schemas/UserInfo' }
+                          is_new_account: { type: boolean, description: 是否首次登录自动建号 }
+                          redirect_url: { type: string, description: 登录成功后前端回跳地址（相对路径） }
         default: { $ref: '#/components/responses/Error' }
   /api/admin/v1/auth/logout:
     post:

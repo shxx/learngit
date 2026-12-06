@@ -39,6 +39,14 @@ export interface RequestOptions {
   body?: unknown
   /** 覆盖信封以外的请求头（如附件下载签名场景） */
   headers?: Record<string, string>
+  /**
+   * 跳过全局逐码段处置（handleSegment）与非 2xx 401 自动「清会话 + 跳登录页」。
+   * 仅用于回调页自行按错误码就地展示提示条的场景（HOTE-14 飞书回调）：
+   * 契约 40103/40107/40108/50301 等以非 2xx 承载，若走全局逻辑会被 disposeAuthExpired
+   * / sso-down 段吞掉，回调页拿不到原始错误码。设为 true 时非 2xx 由本层直接解析信封、
+   * 抛出携带真实 code 的 ApiError，交由调用方完整掌控展示。
+   */
+  skipGlobalHandling?: boolean
 }
 
 export const http: AxiosInstance = axios.create({ timeout: TIMEOUT_MS })
@@ -207,6 +215,9 @@ export async function request<T>(opts: RequestOptions): Promise<T> {
     params: opts.query,
     data: opts.body,
     headers: opts.headers,
+    // 回调页自处置场景：让非 2xx 也走成功分支，由本层解析信封并抛真实 code 的 ApiError，
+    // 从而绕开「401 自动清会话 + 跳登录页」全局逻辑，避免吞掉回调页需就地展示的错误码。
+    validateStatus: opts.skipGlobalHandling ? () => true : undefined,
   }
   ;(config as unknown as { endpointId: string }).endpointId = opts.id
   ;(config as unknown as { idemKey?: string }).idemKey = newIdempotencyKey()
@@ -223,7 +234,8 @@ export async function request<T>(opts: RequestOptions): Promise<T> {
 
     if (err) {
       // HTTP 401（契约 40101/40103/40106 以非 2xx 承载，或网关层裸 401）：登录态失效统一处置
-      if (err.httpStatus === 401) {
+      // 回调页自处置场景跳过，避免 disposeAuthExpired 吞掉需就地展示的错误码
+      if (err.httpStatus === 401 && !opts.skipGlobalHandling) {
         const env = err.envelopeCode
         const def = env ? ERROR_CODES[env] : undefined
         disposeAuthExpired(env === 40103 ? 'frozen' : 'expired', `auth-${env ?? 'raw401'}`, def?.message ?? ERROR_CODES[40101].message)
@@ -249,6 +261,9 @@ export async function request<T>(opts: RequestOptions): Promise<T> {
       httpStatus: res!.status,
       traceId,
     })
+    // 回调页自处置：不跑全局逐码段（尤其 40103 的 auth-expired / 50301 的 sso-down 会清会话跳转），
+    // 直接把携带真实 code 的 ApiError 抛给调用方，由回调页按设计稿 4 类文案就地展示。
+    if (opts.skipGlobalHandling) throw apiErr
     const handled = await handleSegment(apiErr, def, config, res!)
     if (handled) throw apiErr
     // rate-limit 段返回 false 表示需要重试

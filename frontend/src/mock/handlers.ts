@@ -49,6 +49,8 @@ export interface HandlerResult {
   code: number
   message?: string
   data?: unknown
+  /** 302 跳转（飞书授权入口 Mock 模拟 IdP 回跳）：由 server.ts 转为 Location 响应头 */
+  redirect?: string
 }
 
 type MockHandler = (ctx: HandlerContext) => HandlerResult
@@ -151,6 +153,13 @@ const ROLE_PROFILES: Record<string, RoleProfile> = {
     routes: ['store-list', 'store-detail', 'license-list', 'contract-list'],
     buttons: [],
     fields: { annual_rent: 'MASKED', manager_phone: 'HIDDEN', legal_person_id_card: 'HIDDEN' },
+  },
+  // HOTE-14 契约 D1：飞书首登自动建号授予内置默认角色 feishu_default（SELF 范围，仅工作台查看、无任何台账写权限）
+  feishu_default: {
+    scope: { type: 'STORE', org_ids: [], description: '数据范围：仅本人（飞书默认角色，最小权限）' },
+    routes: ['dashboard'],
+    buttons: [],
+    fields: { annual_rent: 'MASKED', manager_phone: 'HIDDEN' },
   },
 }
 
@@ -256,6 +265,38 @@ export const mockSessions = new Map<string, MockSession>()
 /** 登录中间态：login_token → 账号（仅可调 1.2 MFA，访问业务接口 → 40101） */
 const loginTokens = new Map<string, { accountId: string; expiresAt: number }>()
 
+/**
+ * HOTE-14 飞书 OAuth state 表（内存态，Mock 模拟服务端 oauth_state 表）：
+ * authorize 生成 state 并落 redirect_url；callback 按 state 原子一次性消费并取回 redirect_url。
+ * 契约 D4：state 服务端生成 + 原子一次性消费；D5：redirect_url 随 state 落库、成功后原样返回。
+ */
+interface FeishuStateRecord {
+  redirectUrl: string
+  expiresAt: number
+  consumed: boolean
+}
+const feishuStates = new Map<string, FeishuStateRecord>()
+
+/** 回调页自测用：state 前缀映射到后端错误分支（契约 §7.2 错误码表），便于纯函数/组件测试逐分支覆盖 */
+const FEISHU_SCENARIO_BY_STATE: Record<string, number> = {
+  'mock-state-invalid': 40107,
+  'mock-state-replay': 40107,
+  'mock-code-invalid': 40108,
+  'mock-frozen': 40103,
+  'mock-no-role': 40307,
+  'mock-unavailable': 50301,
+  'mock-rate-limited': 42901,
+}
+
+/** 供自测构造「已授权」state（跳过 302 直接测 callback 成功路径） */
+export function seedFeishuState(state: string, redirectUrl = '/dashboard', opts: { consumed?: boolean; expired?: boolean } = {}): void {
+  feishuStates.set(state, {
+    redirectUrl,
+    expiresAt: Date.now() + (opts.expired ? -1000 : 300_000),
+    consumed: opts.consumed ?? false,
+  })
+}
+
 function issueSession(acc: DemoAccount, domain: 'internal' | 'external'): string {
   const token = `tok-${domain}-${acc.id}-${Math.random().toString(36).slice(2, 10)}`
   mockSessions.set(token, {
@@ -343,6 +384,57 @@ export const builtinHandlers: Record<string, MockHandler> = {
   // ---- 1.4 SSO 回跳：Mock 无 IdP 断言 → 40101（评审确认口径）
   ssoCallback() {
     return err(40101, undefined, 'SSO 断言无效')
+  },
+
+  // ---- HOTE-14 7.1 飞书授权入口：模拟服务端生成 state 落库 + 302 到「前端回调页」
+  //      （真实联调时后端 302 到 accounts.feishu.cn；Mock 无 IdP，直接回跳本站回调页并带上 mock code/state）
+  feishuAuthorize(ctx) {
+    const raw = ctx.query.get('redirect_url') ?? '/dashboard'
+    // D5 防开放跳转：仅接受本站相对路径（以 / 开头且非 //），非法 → 40001
+    const redirectUrl = raw.startsWith('/') && !raw.startsWith('//') ? raw : ''
+    if (!redirectUrl) return err(40001)
+    const state = `fs-state-${Math.random().toString(36).slice(2, 12)}`
+    feishuStates.set(state, { redirectUrl, expiresAt: Date.now() + 300_000, consumed: false })
+    // 回调页地址由前端路由持有；Mock 用相对 Location，浏览器据当前 origin 解析
+    const query = new URLSearchParams({ code: `fs-code-${Math.random().toString(36).slice(2, 12)}`, state })
+    return { code: 0, redirect: `/login/feishu/callback?${query.toString()}` }
+  },
+
+  // ---- HOTE-14 7.2 飞书回调：原子消费 state → 换登录态（Mock 合成）
+  //      错误分支按契约 §7.2 错误码表；state 前缀承载自测场景（见 FEISHU_SCENARIO_BY_STATE）
+  feishuCallback(ctx) {
+    const { code, state } = ctx.body ?? {}
+    if (!code || !state) return err(40001)
+
+    // 场景注入优先（便于逐分支自测，不依赖前置 authorize）
+    const scenario = FEISHU_SCENARIO_BY_STATE[String(state)]
+    if (scenario) return err(scenario)
+
+    const record = feishuStates.get(String(state))
+    // 原子一次性消费：不存在 / 过期 / 已消费 → 40107
+    if (!record || record.consumed || record.expiresAt < Date.now()) return err(40107)
+    record.consumed = true
+
+    // 签发飞书默认角色的最小权限会话（与本地登录共用 mockSessions / getSessionByToken 鉴权链）
+    const token = `tok-internal-feishu-${Math.random().toString(36).slice(2, 10)}`
+    const user = { id: 'u-feishu-001', name: '飞书演示用户', roles: ['feishu_default'] }
+    mockSessions.set(token, {
+      token,
+      accountId: user.id,
+      account: 'fs_mock_user',
+      name: user.name,
+      roles: user.roles,
+      domain: 'internal',
+      expiresAt: Date.now() + 8 * 3600_000,
+    })
+    return ok({
+      access_token: token,
+      token_type: 'Bearer',
+      expires_in: 8 * 3600,
+      user,
+      is_new_account: true,
+      redirect_url: record.redirectUrl,
+    })
   },
 
   // ---- 1.5 注销：token 立即失效，后续请求 40101（AUTH-06）

@@ -182,6 +182,14 @@ export function handleMockRequest(req: MockRequest): MockResponse {
       session,
       token: bearerTokenOf(headers),
     })
+    // 飞书授权入口 Mock：以 302 + Location 模拟 IdP 回跳（真实联调时由后端 302 到 accounts.feishu.cn）
+    if (result.redirect) {
+      return {
+        status: 302,
+        headers: { Location: result.redirect },
+        body: { code: 0, message: 'ok', data: null, trace_id: traceId },
+      }
+    }
     return envelope(result, traceId)
   }
 

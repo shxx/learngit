@@ -51,9 +51,12 @@ export function mockServerPlugin(): Plugin {
 
         const out = handleMockRequest(mockReq)
         res.statusCode = out.status
+        // 302 等重定向响应透传 Location（飞书授权入口 Mock 模拟 IdP 回跳）
+        if (out.headers) for (const [k, v] of Object.entries(out.headers)) res.setHeader(k, v)
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.setHeader('X-Mock', '1')
-        res.end(JSON.stringify(out.body))
+        // 3xx 不必带 body，浏览器按 Location 跳转
+        res.end(out.status >= 300 && out.status < 400 ? undefined : JSON.stringify(out.body))
       })
     },
   }

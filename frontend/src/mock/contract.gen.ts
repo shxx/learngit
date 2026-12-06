@@ -3047,6 +3047,54 @@ export const mockEndpoints: MockEndpointDef[] = [
     }
   },
   {
+    "id": "feishuAuthorize",
+    "method": "get",
+    "path": "/api/admin/v1/auth/feishu/authorize",
+    "auth": "none",
+    "tag": "认证与权限（AUTH）",
+    "data": {
+      "kind": "empty"
+    }
+  },
+  {
+    "id": "feishuCallback",
+    "method": "post",
+    "path": "/api/admin/v1/auth/feishu/callback",
+    "auth": "none",
+    "tag": "认证与权限（AUTH）",
+    "data": {
+      "kind": "plain",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "description": "业务访问 token（前端新增 completeFeishuCallback 直接读取此字段，不改既有 res.token 路径）"
+          },
+          "token_type": {
+            "type": "string",
+            "description": "固定 Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "token 有效秒数"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserInfo"
+          },
+          "is_new_account": {
+            "type": "boolean",
+            "description": "是否首次登录自动建号"
+          },
+          "redirect_url": {
+            "type": "string",
+            "description": "登录成功后前端回跳地址（相对路径）"
+          }
+        }
+      }
+    }
+  },
+  {
     "id": "login",
     "method": "post",
     "path": "/api/admin/v1/auth/login",

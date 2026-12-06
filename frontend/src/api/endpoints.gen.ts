@@ -1,7 +1,7 @@
 /* eslint-disable */
 /**
  * 本文件由 scripts/generate-api.mjs 生成，禁止手工修改。
- * 每个函数对应契约 112 接口之一；路径与鉴权以 yaml 原样为准（admin 前缀 /api/admin/v1，open-api 前缀 /open-api/v1）。
+ * 每个函数对应契约 116 operation 之一；路径与鉴权以 yaml 原样为准（admin 前缀 /api/admin/v1，open-api 前缀 /open-api/v1）。
  */
 import { request } from './http'
 import type {
@@ -67,6 +67,9 @@ import type {
   ExtLoginBody,
   ExtLoginData,
   ExtMapping,
+  FeishuAuthorizeQuery,
+  FeishuCallbackBody,
+  FeishuCallbackData,
   GetAttachmentDownloadUrlData,
   GetAttachmentDownloadUrlPath,
   GetChangeRequestDetailPath,
@@ -266,6 +269,8 @@ export const endpoints: Record<string, EndpointDef> = {
   getAttachmentDownloadUrl: { id: "getAttachmentDownloadUrl", method: "get", path: "/api/admin/v1/attachments/{id}/download-url", tag: "附件（ATT）", auth: "internal", summary: "附件签名下载地址" },
   listFieldSnapshots: { id: "listFieldSnapshots", method: "get", path: "/api/admin/v1/audit/field-snapshots", tag: "审计（AUD）", auth: "internal", summary: "字段级变更快照" },
   listAuditLogs: { id: "listAuditLogs", method: "get", path: "/api/admin/v1/audit/logs", tag: "审计（AUD）", auth: "internal", summary: "操作日志查询" },
+  feishuAuthorize: { id: "feishuAuthorize", method: "get", path: "/api/admin/v1/auth/feishu/authorize", tag: "认证与权限（AUTH）", auth: "none", summary: "飞书登录入口（匿名，302 跳转飞书授权页）" },
+  feishuCallback: { id: "feishuCallback", method: "post", path: "/api/admin/v1/auth/feishu/callback", tag: "认证与权限（AUTH）", auth: "none", summary: "飞书授权码换登录态（匿名）" },
   login: { id: "login", method: "post", path: "/api/admin/v1/auth/login", tag: "认证与权限（AUTH）", auth: "none", summary: "内部本地账号登录（匿名）" },
   logout: { id: "logout", method: "post", path: "/api/admin/v1/auth/logout", tag: "认证与权限（AUTH）", auth: "any", summary: "注销" },
   verifyMfa: { id: "verifyMfa", method: "post", path: "/api/admin/v1/auth/mfa", tag: "认证与权限（AUTH）", auth: "none", summary: "MFA 校验完成登录（持 login_token）" },
@@ -432,6 +437,16 @@ export function listFieldSnapshots(opts: { query?: ListFieldSnapshotsQuery }): P
 /** 操作日志查询（GET /api/admin/v1/audit/logs） */
 export function listAuditLogs(opts: { query?: ListAuditLogsQuery }): Promise<ListAuditLogsData> {
   return request<ListAuditLogsData>({ id: "listAuditLogs", query: opts.query })
+}
+
+/** 飞书登录入口（匿名，302 跳转飞书授权页）（GET /api/admin/v1/auth/feishu/authorize） */
+export function feishuAuthorize(opts: { query?: FeishuAuthorizeQuery }): Promise<Record<string, never>> {
+  return request<Record<string, never>>({ id: "feishuAuthorize", query: opts.query })
+}
+
+/** 飞书授权码换登录态（匿名）（POST /api/admin/v1/auth/feishu/callback） */
+export function feishuCallback(opts: { body?: FeishuCallbackBody; skipGlobalHandling?: boolean }): Promise<FeishuCallbackData> {
+  return request<FeishuCallbackData>({ id: "feishuCallback", body: opts.body, skipGlobalHandling: opts.skipGlobalHandling ?? true })
 }
 
 /** 内部本地账号登录（匿名）（POST /api/admin/v1/auth/login） */

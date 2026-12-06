@@ -1,7 +1,7 @@
 /* eslint-disable */
 /**
  * 本文件由 scripts/generate-api.mjs 从 openapi/openapi-v1.0.yaml 生成，禁止手工修改。
- * 契约基线：契约三件套 v1.0（2026-12-04 M0 冻结）；112 接口 / 68 schema / 33 错误码。
+ * 契约基线：契约三件套 v1.0（2026-12-04 M0 冻结）；当前 116 operations / 68 schemas。
  */
 
 export type ApiCode = number
@@ -906,6 +906,21 @@ export interface ListAuditLogsData {
   /** 当前页码（1 起） */ page: number
   /** 每页条数 */ size: number
   list: Array<AuditLog>
+}
+export type FeishuAuthorizeQuery = {
+redirect_url?: string; /** 登录成功后前端回跳地址（本站相对路径白名单，随 state 落库原样返回） */
+}
+export type FeishuCallbackBody = {
+code: string; /** 飞书回调页 query 中的授权码，一次性 */
+state: string; /** 飞书回调页 query 中的 state，服务端校验并原子消费 */
+}
+export interface FeishuCallbackData {
+access_token?: string; /** 业务访问 token（前端新增 completeFeishuCallback 直接读取此字段，不改既有 res.token 路径） */
+token_type?: string; /** 固定 Bearer */
+expires_in?: number; /** token 有效秒数 */
+user?: UserInfo;
+is_new_account?: boolean; /** 是否首次登录自动建号 */
+redirect_url?: string; /** 登录成功后前端回跳地址（相对路径） */
 }
 export type LoginBody = {
 account: string; /** 本地受控账号 */

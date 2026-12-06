@@ -1,17 +1,21 @@
 <script setup lang="ts">
 /**
- * 登录页（FE1-02）：三条通道 ——
+ * 登录页（FE1-02 + HOTE-14）：四条通道 ——
  * ① 内部本地账号 + 强制 MFA（两步：1.1 login → 40102/40103；1.2 mfa → 40104 停留重输）
  * ② 外部加盟店账号（1.7 sms-code → 1.8 ext-login）
  * ③ SSO 跳转入口（1.3；Mock 演示 50301 故障兜底，仅保留本地+MFA 入口，AUTH-05 无绕过）
+ * ④ 飞书三方登录（HOTE-14 7.1/7.2；整页跳转授权 → 回调页换登录态；与集团 SSO 同一「或」分割线之下）
  *
- * 错误码消费：40102/40103 全局 toast（http 层）；40104 停留本页提示；50301 展示故障态横幅。
+ * 错误码消费：40102/40103 全局 toast（http 层）；40104 停留本页提示；50301 展示故障态横幅；
+ * 飞书回调结果由回调页经 query.feishu_error 带回，按 feishu-feedback.ts 映射就地展示 el-alert（与 logoutTip 互斥）。
  */
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/api/types'
+import feishuLogoUrl from '@/assets/feishu-logo.svg'
+import { feedbackFromQuery, type FeishuFeedbackType } from './feishu-feedback'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -47,6 +51,20 @@ const logoutTip = computed(() => {
       return ''
   }
 })
+
+/**
+ * HOTE-14 飞书回调结果提示条：读 query.feishu_error（回调页传入），与设计稿 4 类文案一致。
+ * 与 logoutTip 互斥、同一位置；优先级「飞书回调结果 > logoutTip」（设计稿 §交互逻辑 6）。
+ */
+const activeAlert = computed<{ type: FeishuFeedbackType; text: string } | null>(() => {
+  const feishu = feedbackFromQuery(route.query.feishu_error)
+  if (feishu) return feishu
+  const tip = logoutTip.value
+  return tip ? { type: 'warning', text: tip } : null
+})
+
+/** 飞书入口点击后至整页跳转前的 loading，防重复点击（设计稿 §核心组件 1 四态） */
+const feishuRedirecting = ref(false)
 
 async function submitInternal() {
   if (!account.value || !password.value) {
@@ -147,6 +165,20 @@ function goSso() {
   window.location.href = auth.ssoEntryUrl()
 }
 
+/**
+ * HOTE-14 飞书登录入口（7.1）：整页跳转后端 /v1/auth/feishu/authorize → 302 飞书授权页。
+ * 不做 XHR、不在前端生成/校验 state（门禁裁决 1：服务端生成 + 原子一次性消费）。
+ * redirect_url 取当前登录页回跳目标，仅传本站相对路径（契约 D5 防开放跳转，非法由后端 40001 拒绝）。
+ * 真实联调由后端 302 到 accounts.feishu.cn；Mock 由契约 Mock 302 直接回跳本站回调页，二者 URL 一致。
+ */
+function goFeishu() {
+  if (feishuRedirecting.value) return
+  const raw = route.query.redirect
+  const redirect = typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') ? raw : undefined
+  feishuRedirecting.value = true
+  window.location.href = auth.feishuEntryUrl(redirect)
+}
+
 onBeforeUnmount(() => {
   if (smsTimer) clearInterval(smsTimer)
 })
@@ -163,7 +195,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
+      <!-- 飞书回调结果 / 登录失效提示：同一位置、互斥展示（飞书回调优先），不自动关闭、不阻断表单 -->
+      <el-alert
+        v-if="activeAlert"
+        :title="activeAlert.text"
+        :type="activeAlert.type"
+        show-icon
+        :closable="false"
+        class="login-alert"
+        role="alert"
+      />
 
       <el-tabs v-model="activeTab" stretch>
         <el-tab-pane label="内部账号" name="internal">
@@ -210,6 +251,16 @@ onBeforeUnmount(() => {
       </el-tabs>
 
       <el-divider class="divider">或</el-divider>
+      <!-- HOTE-14 飞书登录入口：与集团 SSO 同一「或」分割线之下、同级并列，不新增第二条分割线 -->
+      <el-button
+        class="login-btn feishu-login-btn"
+        plain
+        :loading="feishuRedirecting"
+        @click="goFeishu"
+      >
+        <img :src="feishuLogoUrl" alt="飞书" class="feishu-logo" />
+        <span>飞书登录</span>
+      </el-button>
       <el-button class="login-btn" plain @click="goSso">
         <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
       </el-button>
@@ -298,6 +349,61 @@ onBeforeUnmount(() => {
 .login-btn + .login-btn {
   margin-left: 0;
   margin-top: 10px;
+}
+/* ---- HOTE-14 飞书登录入口（设计稿 §核心组件 1：44px / 圆角 10 / 100% 宽 / logo 18 / 间距 8 / 12） ----
+   全部尺寸与颜色引用现有基线令牌，不引入新风格；飞书品牌原色仅存在于官方 SVG 资源内。 */
+.feishu-login-btn.login-btn {
+  height: 44px;
+  border-radius: var(--r-md);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color var(--d1) var(--ease), border-color var(--d1) var(--ease),
+    color var(--d1) var(--ease), transform var(--d1) var(--ease);
+}
+.feishu-login-btn .feishu-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: block;
+}
+/* 与「集团 SSO」按钮间距 12px（设计稿 §4.1 按钮组间距） */
+.feishu-login-btn.login-btn + .login-btn {
+  margin-top: 12px;
+}
+/* hover：主色淡底 + 主色边/字（不引入飞书色到系统界面） */
+.feishu-login-btn:hover:not(.is-loading),
+.feishu-login-btn:focus-visible:not(.is-loading) {
+  background: var(--primary-bg);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+/* focus 无障碍：外层焦点环 */
+.feishu-login-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+/* active：轻微缩放 */
+.feishu-login-btn:active:not(.is-loading) {
+  transform: scale(0.99);
+}
+@media (prefers-reduced-motion: reduce) {
+  .feishu-login-btn.login-btn {
+    transition: none;
+  }
+  .feishu-login-btn:active:not(.is-loading) {
+    transform: none;
+  }
+}
+@media (max-width: 480px) {
+  /* 移动端：沿用 100% 宽 / 44 高 / 圆角 10，文案 14px 不换行，提示条 100% 宽自动换行 */
+  .feishu-login-btn.login-btn {
+    font-size: 14px;
+  }
 }
 .mfa-input :deep(input) {
   letter-spacing: 8px;

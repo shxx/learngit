@@ -37,6 +37,14 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '登录', permission: '', public: true },
   },
   {
+    // HOTE-14 飞书 OAuth2 回调路由（契约 §6 redirect_uri 指向前端回调页）：匿名可达。
+    // 页面内：error=access_denied 纯前端提示；否则 POST {code,state} 给后端 7.2 换登录态。
+    path: '/login/feishu/callback',
+    name: 'feishu-callback',
+    component: () => import('@/views/login/FeishuCallbackView.vue'),
+    meta: { title: '飞书登录', permission: '', public: true },
+  },
+  {
     path: '/',
     component: () => import('@/layout/AppLayout.vue'),
     redirect: '/dashboard',

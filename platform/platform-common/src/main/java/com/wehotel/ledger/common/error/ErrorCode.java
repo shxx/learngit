@@ -1,7 +1,8 @@
 package com.wehotel.ledger.common.error;
 
 /**
- * 契约三件套《接口鉴权与通用错误码规范 v1.0》§5 的 33 个通用错误码。
+ * 契约三件套《接口鉴权与通用错误码规范 v1.0》§5 的 33 个通用错误码，
+ * 另含 HOTE-14 飞书登录扩展的 40107/40108/40307。
  * 40105 / 40915 为预留码，禁止复用；50000 为本工程内部兜底码（契约外扩展）。
  */
 public enum ErrorCode {
@@ -17,6 +18,8 @@ public enum ErrorCode {
     MFA_FAILED(40104, 401, "动态码错误，请重新输入"),
     RESERVED_40105(40105, 401, "预留错误码"),
     SIGNATURE_INVALID(40106, 401, "签名校验失败"),
+    OAUTH_STATE_INVALID(40107, 401, "授权状态无效，请重新登录"),
+    OAUTH_CODE_INVALID(40108, 401, "授权已过期，请重新登录"),
 
     NO_PERMISSION(40301, 403, "无操作权限"),
     DATA_SCOPE_DENIED(40302, 403, "无权限访问该数据"),
@@ -24,6 +27,7 @@ public enum ErrorCode {
     APPROVAL_REVOKED(40304, 403, "该单据已升级，您无权处理"),
     STORE_CLOSED_READONLY(40305, 403, "门店已关闭，历史字段不可修改"),
     OPEN_RESOURCE_DENIED(40306, 403, "应用未授权该资源"),
+    ACCESS_DENIED(40307, 403, "无访问权限，请联系管理员"),
 
     NOT_FOUND(40401, 404, "资源不存在"),
 

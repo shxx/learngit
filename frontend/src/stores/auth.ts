@@ -13,8 +13,9 @@ import {
   extLogin as apiExtLogin,
   logout as apiLogout,
   getPermissions as apiGetPermissions,
+  feishuCallback as apiFeishuCallback,
 } from '@/api/endpoints.gen'
-import type { DataScope, UserInfo } from '@/api/types.gen'
+import type { DataScope, FeishuCallbackData, UserInfo } from '@/api/types.gen'
 
 export interface PermissionMetadata {
   routes: { path: string; name: string; permission: string }[]
@@ -123,6 +124,39 @@ export const useAuthStore = defineStore('auth', {
     async completeSsoCallback(token: string, user: UserInfo, expiresIn: number) {
       this.setSession({ token, domain: 'internal', user, ttlSec: expiresIn })
       await this.ensurePermissions()
+    },
+
+    // ---- HOTE-14 通道④：飞书 OAuth2 授权码登录 ----
+    /**
+     * 授权入口（7.1）：整页跳转后端 /v1/auth/feishu/authorize，由后端生成 state 并 302 到飞书授权页。
+     * redirectUrl 为本店相对路径（契约 D5 白名单），随 state 落库、登录成功后原样返回。
+     * 不做 XHR（302 无 JSON body）；前端不生成/校验 state（门禁裁决 1：服务端生成 + 原子一次性消费）。
+     */
+    feishuEntryUrl(redirectUrl?: string): string {
+      const base = `${import.meta.env.VITE_ADMIN_BASE || '/api/admin'}/v1/auth/feishu/authorize`
+      return redirectUrl ? `${base}?redirect_url=${encodeURIComponent(redirectUrl)}` : base
+    },
+
+    /**
+     * 回调换登录态（7.2）：POST {code,state} → 读 access_token → 复用既有 setSession + ensurePermissions。
+     * - 门禁裁决 3：新增接口统一读 res.access_token，不改 auth store 既有 res.token 读取路径（不影响本地登录/MFA）。
+     * - 端点带 x-skip-global-handling：错误以真实 code 抛给回调页就地展示，绕开 http.ts 全局
+     *   40103「清会话 + 跳登录页」与 50301「SSO 故障态」处置，避免提示条被吞掉。
+     * - 成功后清 logoutReason 与旧权限元数据，确保按新账号重新拉取 1.6。
+     */
+    async completeFeishuCallback(code: string, state: string): Promise<FeishuCallbackData> {
+      const res = await apiFeishuCallback({ body: { code, state } })
+      const token = res.access_token ?? ''
+      this.logoutReason = ''
+      this.permissions = null
+      this.setSession({
+        token,
+        domain: 'internal',
+        user: res.user ?? {},
+        ttlSec: res.expires_in,
+      })
+      await this.ensurePermissions()
+      return res
     },
 
     async ensurePermissions() {

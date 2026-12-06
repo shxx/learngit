@@ -1,5 +1,6 @@
 package com.wehotel.ledger.iam.config;
 
+import com.wehotel.ledger.iam.feishu.FeishuProperties;
 import com.wehotel.ledger.iam.security.AuthInterceptor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -10,7 +11,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-@EnableConfigurationProperties(SecurityProperties.class)
+@EnableConfigurationProperties({SecurityProperties.class, FeishuProperties.class})
 public class IamConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;

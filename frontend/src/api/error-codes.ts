@@ -1,5 +1,6 @@
 /**
- * 通用错误码注册表 —— 与《接口鉴权与通用错误码规范 v1.0》§5 /《API 接口文档 v1.0》§2 完全一致（33 码）。
+ * 通用错误码注册表 —— 与《接口鉴权与通用错误码规范 v1.0》§5 /《API 接口文档 v1.0》§2 一致（33 码），
+ * 另含 HOTE-14 飞书登录新增 3 码（40107 / 40108 / 40307，契约 §7.4），共 36 码。
  * message 为契约建议文案（PRD 已给文案引用原文）；40105 / 40915 预留未启用，禁止复用为其他语义。
  */
 
@@ -34,6 +35,10 @@ export const ERROR_CODES: Record<number, ErrorCodeDef> = {
   40104: { code: 40104, http: 401, name: 'MFA_FAILED', message: '动态码错误，请重新输入', segment: 'mfa' },
   // 40105 预留未启用
   40106: { code: 40106, http: 401, name: 'SIGNATURE_INVALID', message: '签名校验失败', segment: 'auth-expired' },
+  // ---- HOTE-14 飞书登录新增 3 码（契约 §7.4；40105/40915 预留位不动） ----
+  40107: { code: 40107, http: 401, name: 'OAUTH_STATE_INVALID', message: '授权状态无效，请重新登录', segment: 'conflict-toast' },
+  40108: { code: 40108, http: 401, name: 'OAUTH_CODE_INVALID', message: '授权已过期，请重新登录', segment: 'conflict-toast' },
+  40307: { code: 40307, http: 403, name: 'ACCESS_DENIED', message: '无访问权限，请联系管理员', segment: 'forbidden' },
   40301: { code: 40301, http: 403, name: 'FUNC_DENIED', message: '无操作权限', segment: 'forbidden' },
   40302: { code: 40302, http: 403, name: 'SCOPE_DENIED', message: '无权限访问该数据', segment: 'forbidden' },
   40303: { code: 40303, http: 403, name: 'SELF_REVIEW_DENIED', message: '不能审批自己发起的单据', segment: 'op-denied' },

@@ -212,18 +212,23 @@ for (const o of ops) {
     dataTypeName = 'unknown'
   }
 
+  // x-skip-global-handling：该端点的业务错误由调用方（回调页）自行按 code 就地展示，
+  // 生成函数透传 skipGlobalHandling 给 request()，绕开全局逐码段与 401 自动跳登录处置。
+  const selfHandle = o.op['x-skip-global-handling'] === true
   const optsParts = []
   if (pathNames.length) optsParts.push(`path: ${typeNameFor(o.id, 'Path')}`)
   if (query.length) optsParts.push(`query?: ${typeNameFor(o.id, 'Query')}`)
   if (bodySchema) optsParts.push(`body?: ${typeNameFor(o.id, 'Body')}`)
+  if (selfHandle) optsParts.push('skipGlobalHandling?: boolean')
   const optsType = optsParts.length ? `{ ${optsParts.join('; ')} }` : null
 
   const callParts = []
   if (pathNames.length) callParts.push(`path: opts.path`)
   if (query.length) callParts.push(`query: opts.query`)
   if (bodySchema) callParts.push(`body: opts.body`)
+  if (selfHandle) callParts.push('skipGlobalHandling: opts.skipGlobalHandling ?? true')
 
-  o._gen = { typeDefs, dataTypeName, dataTypeDef, optsType, callParts, shape }
+  o._gen = { typeDefs, dataTypeName, dataTypeDef, optsType, callParts, shape, selfHandle }
 }
 
 // ---------- 输出 types.gen.ts ----------
@@ -232,7 +237,7 @@ const T = []
 T.push('/* eslint-disable */')
 T.push('/**')
 T.push(' * 本文件由 scripts/generate-api.mjs 从 openapi/openapi-v1.0.yaml 生成，禁止手工修改。')
-T.push(' * 契约基线：契约三件套 v1.0（2026-12-04 M0 冻结）；112 接口 / 68 schema / 33 错误码。')
+T.push(` * 契约基线：契约三件套 v1.0（2026-12-04 M0 冻结）；当前 ${ops.length} operations / ${named.length} schemas。`)
 T.push(' */')
 T.push('')
 T.push('export type ApiCode = number')
@@ -260,7 +265,7 @@ const E = []
 E.push('/* eslint-disable */')
 E.push('/**')
 E.push(' * 本文件由 scripts/generate-api.mjs 生成，禁止手工修改。')
-E.push(' * 每个函数对应契约 112 接口之一；路径与鉴权以 yaml 原样为准（admin 前缀 /api/admin/v1，open-api 前缀 /open-api/v1）。')
+E.push(` * 每个函数对应契约 ${ops.length} operation 之一；路径与鉴权以 yaml 原样为准（admin 前缀 /api/admin/v1，open-api 前缀 /open-api/v1）。`)
 E.push(' */')
 E.push("import { request } from './http'")
 E.push('import type {')
