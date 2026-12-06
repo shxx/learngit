@@ -1,5 +1,6 @@
 package com.wehotel.ledger.iam.feishu;
 
+import com.wehotel.ledger.common.audit.AuditEntry;
 import com.wehotel.ledger.common.audit.AuditRecorder;
 import com.wehotel.ledger.common.error.BizException;
 import com.wehotel.ledger.common.error.ErrorCode;
@@ -42,10 +43,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** HOTE-14 服务端分支单测：state/code 重放、冻结、无角色、并发首登、开放跳转、降级。 */
+/**
+ * HOTE-14 服务端分支单测：state/code 重放、冻结、无角色、并发首登、开放跳转、降级。
+ * 方案B：mock FeishuConfigStore 替代原 FeishuProperties，覆盖 N1（无启用行）与 N3（解密失败）。
+ */
 @ExtendWith(MockitoExtension.class)
 class FeishuLoginServiceTest {
 
+    @Mock
+    private FeishuConfigStore configStore;
     @Mock
     private FeishuClient feishuClient;
     @Mock
@@ -63,15 +69,16 @@ class FeishuLoginServiceTest {
     @Mock
     private AuditRecorder auditRecorder;
 
-    private FeishuProperties enabledProps;
     private FeishuLoginService service;
+    private static final FeishuConfigStore.FeishuConfig CONFIG = new FeishuConfigStore.FeishuConfig(
+            1L, "test-client-id", "placeholder-secret", "https://example.com/login/feishu/callback");
 
     @BeforeEach
     void setUp() {
-        enabledProps = new FeishuProperties(true, "cli_test", "secret", "https://example.com/login/feishu/callback");
         TransactionTemplate template = new TransactionTemplate(synchronousTransactionManager());
-        service = new FeishuLoginService(enabledProps, feishuClient, stateRepository, identityRepository,
+        service = new FeishuLoginService(configStore, feishuClient, stateRepository, identityRepository,
                 accountRepository, accountRoleRepository, roleRepository, tokenService, auditRecorder, template);
+        lenient().when(configStore.findActive()).thenReturn(Optional.of(CONFIG));
     }
 
     /** 同步事务管理器：直接执行回调，不开启真实事务（单测关注编排而非 DB 事务边界）。 */
@@ -81,12 +88,6 @@ class FeishuLoginServiceTest {
         lenient().doAnswer(invocation -> null).when(tm).commit(any(TransactionStatus.class));
         lenient().doAnswer(invocation -> null).when(tm).rollback(any(TransactionStatus.class));
         return tm;
-    }
-
-    private FeishuLoginService serviceWithProps(FeishuProperties props) {
-        return new FeishuLoginService(props, feishuClient, stateRepository, identityRepository,
-                accountRepository, accountRoleRepository, roleRepository, tokenService, auditRecorder,
-                new TransactionTemplate(synchronousTransactionManager()));
     }
 
     private static Account account(long id, String source, String status) {
@@ -103,16 +104,36 @@ class FeishuLoginServiceTest {
         return a;
     }
 
-    // ---- authorize ----
+    // ---- 配置降级（N1/N2/N3） ----
 
     @Test
-    void disabledGatewayReturns50301AndDoesNotTouchState() {
-        FeishuLoginService disabled = serviceWithProps(new FeishuProperties(false, "", "", ""));
-        assertThatThrownBy(() -> disabled.authorize("/dashboard"))
+    void noActiveConfigReturns50301AndDoesNotTouchState() {
+        when(configStore.findActive()).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.authorize("/dashboard"))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.SSO_UNAVAILABLE);
+        assertThatThrownBy(() -> service.callback("c", "st", "ip"))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.SSO_UNAVAILABLE);
         verify(stateRepository, never()).save(any());
     }
+
+    @Test
+    void decryptFailureReturns50301AndAuditsWithoutLeakingCipher() {
+        when(configStore.findActive()).thenThrow(new IllegalStateException("sensitive data decryption failed"));
+        assertThatThrownBy(() -> service.authorize("/dashboard"))
+                .isInstanceOf(BizException.class)
+                .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.SSO_UNAVAILABLE);
+        ArgumentCaptor<AuditEntry> captor = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditRecorder).record(captor.capture());
+        assertThat(captor.getValue().actionType()).isEqualTo("LOGIN");
+        assertThat(captor.getValue().bizType()).isEqualTo("FEISHU_CONFIG");
+        assertThat(captor.getValue().result()).isEqualTo("FAILED");
+        assertThat(captor.getValue().detail().toString()).contains("config_decrypt_failed")
+                .doesNotContain("secret", "enc:" + "v1:");
+    }
+
+    // ---- authorize ----
 
     @Test
     void openRedirectIsRejectedWith40001() {
@@ -130,7 +151,7 @@ class FeishuLoginServiceTest {
         assertThat(result.state()).matches("[0-9a-f]{32}");
         assertThat(result.authorizeUrl())
                 .contains("accounts.feishu.cn/open-apis/authen/v1/authorize")
-                .contains("client_id=cli_test")
+                .contains("client_id=test-client-id")
                 .contains("state=" + result.state());
         ArgumentCaptor<OAuthState> captor = ArgumentCaptor.forClass(OAuthState.class);
         verify(stateRepository).save(captor.capture());
@@ -147,7 +168,7 @@ class FeishuLoginServiceTest {
         assertThatThrownBy(() -> service.callback("code", "st", "1.2.3.4"))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.OAUTH_STATE_INVALID);
-        verify(feishuClient, never()).exchangeCode(anyString());
+        verify(feishuClient, never()).exchangeCode(anyString(), any());
     }
 
     @Test
@@ -161,7 +182,7 @@ class FeishuLoginServiceTest {
     void codeExchangeFailurePropagates40108() {
         when(stateRepository.findRedirectUrlByState("st")).thenReturn("/dashboard");
         when(stateRepository.consume(anyString(), any(LocalDateTime.class))).thenReturn(1);
-        when(feishuClient.exchangeCode("bad")).thenThrow(new BizException(ErrorCode.OAUTH_CODE_INVALID));
+        when(feishuClient.exchangeCode(eq("bad"), any())).thenThrow(new BizException(ErrorCode.OAUTH_CODE_INVALID));
         assertThatThrownBy(() -> service.callback("bad", "st", "ip"))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.OAUTH_CODE_INVALID);
@@ -171,7 +192,7 @@ class FeishuLoginServiceTest {
     void upstreamTimeoutPropagates50301() {
         when(stateRepository.findRedirectUrlByState("st")).thenReturn("/dashboard");
         when(stateRepository.consume(anyString(), any(LocalDateTime.class))).thenReturn(1);
-        when(feishuClient.exchangeCode("c")).thenThrow(new BizException(ErrorCode.SSO_UNAVAILABLE));
+        when(feishuClient.exchangeCode(eq("c"), any())).thenThrow(new BizException(ErrorCode.SSO_UNAVAILABLE));
         assertThatThrownBy(() -> service.callback("c", "st", "ip"))
                 .isInstanceOf(BizException.class)
                 .extracting(e -> ((BizException) e).getErrorCode()).isEqualTo(ErrorCode.SSO_UNAVAILABLE);
@@ -229,7 +250,7 @@ class FeishuLoginServiceTest {
         assertThat(result.newAccount()).isFalse();
         assertThat(result.redirectUrl()).isEqualTo("/dashboard");
         assertThat(result.roles()).containsExactly("feishu_default");
-        // 再登只更新 lastLoginAt，不新建账号/绑定/默认角色
+        verify(configStore).findActive();
         verify(accountRepository).save(a);
         verify(identityRepository, never()).saveAndFlush(any());
         verify(accountRoleRepository, never()).save(any());
@@ -290,7 +311,7 @@ class FeishuLoginServiceTest {
     private void mockStateAndUserInfo(String unionId, String name) {
         when(stateRepository.findRedirectUrlByState("st")).thenReturn("/dashboard");
         when(stateRepository.consume(anyString(), any(LocalDateTime.class))).thenReturn(1);
-        when(feishuClient.exchangeCode("c")).thenReturn("uat");
+        when(feishuClient.exchangeCode(eq("c"), any())).thenReturn("uat");
         when(feishuClient.getUserInfo("uat")).thenReturn(new FeishuClient.FeishuUserInfo(unionId, name));
         lenient().when(tokenService.accessTokenTtlSeconds()).thenReturn(1800L);
     }

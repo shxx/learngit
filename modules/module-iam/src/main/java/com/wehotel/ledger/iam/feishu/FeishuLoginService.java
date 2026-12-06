@@ -39,7 +39,7 @@ public class FeishuLoginService {
     private static final int STATE_TTL_SECONDS = 300;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final FeishuProperties properties;
+    private final FeishuConfigStore configStore;
     private final FeishuClient feishuClient;
     private final OAuthStateRepository stateRepository;
     private final AccountExternalIdentityRepository identityRepository;
@@ -50,7 +50,7 @@ public class FeishuLoginService {
     private final AuditRecorder auditRecorder;
     private final TransactionTemplate transactionTemplate;
 
-    public FeishuLoginService(FeishuProperties properties,
+    public FeishuLoginService(FeishuConfigStore configStore,
                               FeishuClient feishuClient,
                               OAuthStateRepository stateRepository,
                               AccountExternalIdentityRepository identityRepository,
@@ -60,7 +60,7 @@ public class FeishuLoginService {
                               TokenService tokenService,
                               AuditRecorder auditRecorder,
                               TransactionTemplate transactionTemplate) {
-        this.properties = properties;
+        this.configStore = configStore;
         this.feishuClient = feishuClient;
         this.stateRepository = stateRepository;
         this.identityRepository = identityRepository;
@@ -81,11 +81,11 @@ public class FeishuLoginService {
     }
 
     /**
-     * 生成 state 落库并返回飞书授权页 URL。enabled=false → 50301。
+     * 生成 state 落库并返回飞书授权页 URL。配置缺失/解密失败 → 50301。
      * redirect_url 仅接受本站相对路径（以 / 开头且非 //），否则 40001（D5 防开放跳转）。
      */
     public AuthorizeResult authorize(String redirectUrl) {
-        assertEnabled();
+        FeishuConfigStore.FeishuConfig config = loadConfig(null);
         String safeRedirect = normalizeRedirect(redirectUrl);
 
         LocalDateTime now = LocalDateTime.now();
@@ -102,8 +102,8 @@ public class FeishuLoginService {
         });
 
         String url = "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
-                + "?client_id=" + urlEncode(properties.appId())
-                + "&redirect_uri=" + urlEncode(properties.redirectUri())
+                + "?client_id=" + urlEncode(config.appId())
+                + "&redirect_uri=" + urlEncode(config.redirectUri())
                 + "&response_type=code"
                 + "&state=" + urlEncode(state);
         return new AuthorizeResult(state, url);
@@ -114,7 +114,8 @@ public class FeishuLoginService {
      * state 消费须在事务内执行（@Modifying UPDATE 要求事务），失败立即 40107；后续业务各自在事务内完成。
      */
     public CallbackResult callback(String code, String state, String ip) {
-        assertEnabled();
+        // 本请求加载一次配置：换 token 与授权 URL 使用同一版本，避免轮换中途 app_id/secret 不一致。
+        FeishuConfigStore.FeishuConfig config = loadConfig(ip);
         if (code == null || code.isBlank() || state == null || state.isBlank()) {
             throw new BizException(ErrorCode.PARAM_INVALID);
         }
@@ -127,7 +128,7 @@ public class FeishuLoginService {
             throw new BizException(ErrorCode.OAUTH_STATE_INVALID);
         }
 
-        String userAccessToken = feishuClient.exchangeCode(code);
+        String userAccessToken = feishuClient.exchangeCode(code, config);
         FeishuClient.FeishuUserInfo userInfo;
         try {
             userInfo = feishuClient.getUserInfo(userAccessToken);
@@ -222,8 +223,15 @@ public class FeishuLoginService {
         }
     }
 
-    private void assertEnabled() {
-        if (!properties.enabled()) {
+    /** 每请求读一次库；无启用行或密文解密失败 → 50301（本地账号+MFA 不受影响，AC-10）。 */
+    private FeishuConfigStore.FeishuConfig loadConfig(String ip) {
+        try {
+            return configStore.findActive().orElseThrow(() -> new BizException(ErrorCode.SSO_UNAVAILABLE));
+        } catch (IllegalStateException e) {
+            // codec 解密失败（密文篡改或 AES 密钥不匹配）：记审计，不露堆栈/密文。
+            auditRecorder.record(new AuditEntry("LOGIN", "FEISHU_CONFIG", "-", null, "FAILED", null,
+                    Map.of("channel", "FEISHU", "reason", "config_decrypt_failed",
+                            "ip", ip == null ? "" : ip)));
             throw new BizException(ErrorCode.SSO_UNAVAILABLE);
         }
     }

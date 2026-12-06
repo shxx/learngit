@@ -34,12 +34,6 @@ ledger:
     aes-key: ${LEDGER_AES_KEY:bGVkZ2VyLWRldi1hZXMxNg==}
     access-token-ttl-seconds: ${LEDGER_ACCESS_TTL:1800}
     login-token-ttl-seconds: ${LEDGER_LOGIN_TTL:300}
-  feishu:
-    # 凭据就绪前默认关闭：飞书入口返回 50301，本地账号+MFA 登录不受影响（HOTE-14 AC-08/降级）。
-    enabled: ${FEISHU_ENABLED:false}
-    app-id: ${FEISHU_APP_ID:}
-    app-secret: ${FEISHU_APP_SECRET:}
-    redirect-uri: ${FEISHU_REDIRECT_URI:}
 
 management:
   endpoints:

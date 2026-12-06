@@ -26,21 +26,19 @@ public class FeishuClient {
     private static final int TIMEOUT_MS = 5000;
 
     private final RestClient restClient;
-    private final FeishuProperties properties;
 
-    public FeishuClient(RestClient.Builder builder, FeishuProperties properties) {
+    public FeishuClient(RestClient.Builder builder) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(TIMEOUT_MS));
         factory.setReadTimeout(Duration.ofMillis(TIMEOUT_MS));
         this.restClient = builder.requestFactory(factory).build();
-        this.properties = properties;
     }
 
     public record FeishuUserInfo(String unionId, String name) {
     }
 
-    /** code 换 user_access_token；失败/过期/重放 → 40108（不暴露飞书原始错误）。 */
-    public String exchangeCode(String code) {
+    /** code 换 user_access_token；配置由调用方按请求传入；失败/过期/重放 → 40108（不暴露飞书原始错误）。 */
+    public String exchangeCode(String code, FeishuConfigStore.FeishuConfig config) {
         JsonNode body;
         try {
             body = restClient.post()
@@ -48,10 +46,10 @@ public class FeishuClient {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of(
                             "grant_type", "authorization_code",
-                            "client_id", properties.appId(),
-                            "client_secret", properties.appSecret(),
+                            "client_id", config.appId(),
+                            "client_secret", config.appSecret(),
                             "code", code,
-                            "redirect_uri", properties.redirectUri()))
+                            "redirect_uri", config.redirectUri()))
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException e) {
