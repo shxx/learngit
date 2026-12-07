@@ -81,13 +81,18 @@ public class FeishuConfigAdminService {
 
     /**
      * redirect_uri 必须是 https 绝对地址，且路径恰为 /login/feishu/callback（与前端路由一致）。
+     * 本地开发例外：localhost / 127.0.0.1 允许 http，便于本机前端回调页联调；生产域名仍强制 https。
      * 注意与 D5 的本站相对路径 redirect_url（登录回跳地址）区分，后者不走此校验。
      */
     private void validateRedirectUri(String value) {
         try {
             URI uri = URI.create(value.trim());
-            if (!"https".equalsIgnoreCase(uri.getScheme())
-                    || uri.getHost() == null || uri.getHost().isBlank()
+            String host = uri.getHost();
+            boolean local = "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host);
+            boolean secure = "https".equalsIgnoreCase(uri.getScheme())
+                    || (local && "http".equalsIgnoreCase(uri.getScheme()));
+            if (!secure
+                    || host == null || host.isBlank()
                     || !"/login/feishu/callback".equals(uri.getPath())
                     || uri.getUserInfo() != null
                     || uri.getFragment() != null) {
