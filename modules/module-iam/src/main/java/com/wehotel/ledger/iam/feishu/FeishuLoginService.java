@@ -111,7 +111,7 @@ public class FeishuLoginService {
 
     /**
      * 回调主流程：先读回跳地址 → 原子消费 state → 换 token → 取 union_id → 绑定/建号 → 准入 → 签 token → 审计。
-     * 注意：state 消费是非事务读然后原子 UPDATE，失败立即 40107；后续业务在事务内完成。
+     * state 消费须在事务内执行（@Modifying UPDATE 要求事务），失败立即 40107；后续业务各自在事务内完成。
      */
     public CallbackResult callback(String code, String state, String ip) {
         assertEnabled();
@@ -121,7 +121,8 @@ public class FeishuLoginService {
 
         // 回跳地址在消费前读取（consumed 不影响 redirect_url 值）
         String redirectUrl = stateRepository.findRedirectUrlByState(state);
-        if (stateRepository.consume(state, LocalDateTime.now()) != 1) {
+        Integer consumed = transactionTemplate.execute(status -> stateRepository.consume(state, LocalDateTime.now()));
+        if (consumed == null || consumed != 1) {
             auditFailure("state_invalid", ip, null);
             throw new BizException(ErrorCode.OAUTH_STATE_INVALID);
         }
