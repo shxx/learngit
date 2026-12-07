@@ -37,11 +37,11 @@ public class FeishuConfigStore {
         this.dataSource = dataSource;
     }
 
-    /** 当前启用的配置（至多一行 enabled=1；多版本容错按 updated_at 取最新）；无行 → empty。 */
+    /** 当前启用的配置（至多一行 enabled=1；id DESC 为确定性次级排序）；无行 → empty。 */
     public Optional<FeishuConfig> findActive() {
         return jdbcTemplate.query("""
                         select id, app_id, app_secret_cipher, redirect_uri
-                        from feishu_config where enabled = 1 order by updated_at desc limit 1
+                        from feishu_config where enabled = 1 order by updated_at desc, id desc limit 1
                         """,
                 rs -> rs.next()
                         ? Optional.of(toConfig(rs.getLong("id"), rs.getString("app_id"),
@@ -56,11 +56,14 @@ public class FeishuConfigStore {
         return count != null && count > 0;
     }
 
-    /** 管理端 GET：脱敏视图，secret 只回 present 布尔值。 */
+    /**
+     * 管理端 GET：脱敏视图，secret 只回 present 布尔值。
+     * enabled DESC 优先展示当前生效版本（P1-01），次级 id DESC 保证时间戳相同时的结果确定。
+     */
     public ConfigView view() {
         return jdbcTemplate.query("""
                         select id, app_id, redirect_uri, enabled, updated_at, app_secret_cipher
-                        from feishu_config order by updated_at desc limit 1
+                        from feishu_config order by enabled desc, updated_at desc, id desc limit 1
                         """,
                 rs -> rs.next() ? toView(rs) : new ConfigView(false, null, null, false, null, null, false));
     }
@@ -96,13 +99,18 @@ public class FeishuConfigStore {
                 .usingGeneratedKeyColumns("id").executeAndReturnKey(params).longValue();
     }
 
-    /** 单活切换：先把所有行置 0，再把目标版本置 1。调用方须在事务内执行。 */
+    /**
+     * 单活切换：一条 CASE UPDATE 按主键顺序锁定全部行，旧行保持 updated_at 不变、目标行刷新时间戳。
+     * 相比「先全表置 0 再置 1」的两条语句，避免并发 activate 交叉锁导致的死锁（P1-02）；
+     * 同事务内执行，最终恰有目标行 enabled=1。
+     */
     public void activate(long version) {
-        LocalDateTime now = LocalDateTime.now();
-        jdbcTemplate.update("update feishu_config set enabled = 0, updated_at = ? where enabled = 1",
-                java.sql.Timestamp.valueOf(now));
-        jdbcTemplate.update("update feishu_config set enabled = 1, updated_at = ? where id = ?",
-                java.sql.Timestamp.valueOf(now), version);
+        // NOW(6) 在取得行锁后由 DB 生成时间戳，避免 Java 侧先取时间再等锁导致「后写者的时间戳反而更旧」。
+        jdbcTemplate.update("""
+                update feishu_config
+                set enabled = case when id = ? then 1 else 0 end,
+                    updated_at = case when id = ? then NOW(6) else updated_at end
+                """, version, version);
     }
 
     /** 停用指定版本（回滚到「无启用行」时 50301）。调用方须在事务内执行。 */
