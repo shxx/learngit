@@ -1,20 +1,18 @@
 <script setup lang="ts">
 /**
- * 登录页（React src/pages/login/LoginPage.tsx 用 Vue3 重写 + 原 Vue 三通道 + HOTE-14 飞书登录）：
- * ① 主入口「账号密码登录」：React 版 UI 与交互——品牌区/表单区双栏、字段失焦校验、
- *    记住账号回填、加载中 spinner、忘记密码提示，mock 登录 SH0136/123456（services/auth.ts）。
- * ② 原 Vue 能力保留：内部账号 + 强制 MFA（1.1→1.2）、外部加盟账号短信登录（1.7→1.8）、SSO 入口。
- * ③ 飞书三方登录（HOTE-14 7.1/7.2；整页跳转授权 → 回调页换登录态；与集团 SSO 同一「或」分割线之下）。
+ * 登录页（React src/pages/login/LoginPage.tsx 用 Vue3 重写 + HOTE-14 飞书登录）：
+ * ① 主入口「账号密码登录」：品牌区/表单区双栏、字段失焦校验、记住账号回填、
+ *    加载中 spinner、忘记密码提示，mock 登录 SH0136/123456（services/auth.ts）。
+ * ② 三方登录常驻入口：飞书（HOTE-14 7.1/7.2）与集团 SSO，位于「或」分割线之下。
  *
- * 错误码消费：40102/40103 全局 toast（http 层）；40104 停留本页提示；50301 展示故障态横幅；
+ * 错误码消费：40102/40103 全局 toast（http 层）；50301 展示故障态横幅；
  * 飞书回调结果由回调页经 query.feishu_error 带回，按 feishu-feedback.ts 映射就地展示 el-alert（与 logoutTip 互斥）。
  * 设计令牌：--lb-* 兼容层（styles/legacy-brand.css）全部别名到 main.scss 的 HOTE-10 公开令牌（唯一来源）。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
-import { ApiError } from '@/api/types'
 import feishuLogoUrl from '@/assets/feishu-logo.svg'
 import { feedbackFromQuery, type FeishuFeedbackType } from './feishu-feedback'
 import { getRememberedAccount, mockLogin, saveRememberedAccount } from '@/services/auth'
@@ -84,26 +82,11 @@ async function submitPasswordLogin() {
   }
 }
 
-// ---- ② 原 Vue 三通道能力（保留） ----
-const activeTab = ref<'mfa' | 'external'>('mfa')
-const mfaAccount = ref('')
-const mfaPassword = ref('')
-const mfaCode = ref('')
-const step = ref<'credentials' | 'mfa'>('credentials')
-const mfaSubmitting = ref(false)
-const mfaError = ref('')
-const extAccount = ref('')
-const extSmsCode = ref('')
-const extSubmitting = ref(false)
-const smsCountdown = ref(0)
-let smsTimer: ReturnType<typeof setInterval> | null = null
-
-const mfaUserLabel = computed(() => auth.loginTokenUser?.name ?? '')
 const logoutTip = computed(() => {
   switch (auth.logoutReason) {
     case 'expired': return '登录已失效，请重新登录'
     case 'frozen': return '账号已停用，请联系管理员'
-    case 'sso-down': return '统一登录暂不可用，请使用本地账号 + MFA 登录'
+    case 'sso-down': return '统一登录暂不可用，请使用本地账号登录'
     default: return ''
   }
 })
@@ -121,90 +104,6 @@ const activeAlert = computed<{ type: FeishuFeedbackType; text: string } | null>(
 
 /** 飞书入口点击后至整页跳转前的 loading，防重复点击（设计稿 §核心组件 1 四态） */
 const feishuRedirecting = ref(false)
-
-async function submitInternal() {
-  if (!mfaAccount.value || !mfaPassword.value) {
-    ElMessage.warning('请输入账号与密码')
-    return
-  }
-  mfaSubmitting.value = true
-  mfaError.value = ''
-  try {
-    await auth.login(mfaAccount.value.trim(), mfaPassword.value)
-    step.value = 'mfa'
-  } catch (e) {
-    if (!(e instanceof ApiError)) console.warn(e)
-  } finally {
-    mfaSubmitting.value = false
-  }
-}
-
-async function submitMfa() {
-  if (!/^\d{6}$/.test(mfaCode.value)) {
-    mfaError.value = '请输入 6 位数字动态码'
-    return
-  }
-  mfaSubmitting.value = true
-  mfaError.value = ''
-  try {
-    await auth.verifyMfa(mfaCode.value.trim())
-    await afterLogin()
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 40104) mfaError.value = e.message
-    else if (!(e instanceof ApiError)) console.warn(e)
-  } finally {
-    mfaSubmitting.value = false
-  }
-}
-
-function backToCredentials() {
-  step.value = 'credentials'
-  mfaCode.value = ''
-  mfaError.value = ''
-  auth.loginToken = ''
-  auth.loginTokenUser = null
-}
-
-function startSmsCountdown() {
-  smsCountdown.value = 60
-  smsTimer = setInterval(() => {
-    smsCountdown.value -= 1
-    if (smsCountdown.value <= 0 && smsTimer) {
-      clearInterval(smsTimer)
-      smsTimer = null
-    }
-  }, 1000)
-}
-
-async function sendSms() {
-  if (!extAccount.value.trim()) {
-    ElMessage.warning('请输入外部账号')
-    return
-  }
-  try {
-    const res = await auth.sendSmsCode(extAccount.value.trim())
-    ElMessage.success(`验证码已发送（${res.expires_in ?? 300}s 内有效，Mock 固定 888888）`)
-    startSmsCountdown()
-  } catch (e) {
-    if (!(e instanceof ApiError)) console.warn(e)
-  }
-}
-
-async function submitExternal() {
-  if (!extAccount.value.trim() || !extSmsCode.value.trim()) {
-    ElMessage.warning('请输入账号与短信验证码')
-    return
-  }
-  extSubmitting.value = true
-  try {
-    await auth.extLogin(extAccount.value.trim(), extSmsCode.value.trim())
-    await afterLogin()
-  } catch (e) {
-    if (!(e instanceof ApiError)) console.warn(e)
-  } finally {
-    extSubmitting.value = false
-  }
-}
 
 /** 登录成功回跳：默认工作台（对齐 React /workbench），支持 ?redirect= 指定 */
 async function afterLogin(loginState?: { name: string; storeName: string }) {
@@ -233,9 +132,6 @@ function goFeishu() {
 
 onMounted(() => {
   accountRef.value?.focus() // 进入页面默认聚焦账号框
-})
-onBeforeUnmount(() => {
-  if (smsTimer) clearInterval(smsTimer)
 })
 </script>
 
@@ -376,7 +272,7 @@ onBeforeUnmount(() => {
           <p class="agreement">登录即代表您已阅读并同意<u>《账号使用规范》</u>与<u>《数据保密协议》</u>。</p>
         </form>
 
-        <!-- 三方登录入口：常驻可见，与「更多登录方式」折叠区平级 -->
+        <!-- 三方登录入口：常驻可见（HOTE-14 可见性要求） -->
         <el-divider class="divider">或</el-divider>
         <el-button
           class="login-btn feishu-login-btn"
@@ -390,54 +286,6 @@ onBeforeUnmount(() => {
         <el-button class="login-btn" plain @click="goSso">
           <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
         </el-button>
-
-        <!-- 原 Vue 三通道能力（保留，折叠在下方，避免干扰主入口） -->
-        <el-collapse class="advanced-login">
-          <el-collapse-item title="更多登录方式（内部 MFA / 外部加盟 / SSO）" name="advanced">
-            <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
-            <el-tabs v-model="activeTab" stretch>
-              <el-tab-pane label="内部账号 + MFA" name="mfa">
-                <template v-if="step === 'credentials'">
-                  <el-form label-position="top" @submit.prevent="submitInternal">
-                    <el-form-item label="账号">
-                      <el-input v-model="mfaAccount" placeholder="受控账号（Mock：admin / frozen）" autocomplete="username" />
-                    </el-form-item>
-                    <el-form-item label="密码">
-                      <el-input v-model="mfaPassword" type="password" show-password placeholder="Mock：Hq@2026" autocomplete="current-password" @keyup.enter="submitInternal" />
-                    </el-form-item>
-                    <el-button type="primary" class="advanced-btn" :loading="mfaSubmitting" @click="submitInternal">下一步</el-button>
-                  </el-form>
-                </template>
-                <template v-else>
-                  <el-result icon="success" :title="`身份校验通过：${mfaUserLabel}`" sub-title="请输入动态码完成二次验证" class="mfa-result" />
-                  <el-form label-position="top" @submit.prevent="submitMfa">
-                    <el-form-item label="动态码（6 位）" :error="mfaError || undefined">
-                      <el-input v-model="mfaCode" maxlength="6" placeholder="Mock：123456" class="mfa-input" @keyup.enter="submitMfa" />
-                    </el-form-item>
-                    <el-button type="primary" class="advanced-btn" :loading="mfaSubmitting" @click="submitMfa">验 证</el-button>
-                    <el-button class="advanced-btn" @click="backToCredentials">返回重新登录</el-button>
-                  </el-form>
-                </template>
-              </el-tab-pane>
-              <el-tab-pane label="外部加盟账号" name="external">
-                <el-form label-position="top" @submit.prevent="submitExternal">
-                  <el-form-item label="加盟店账号">
-                    <el-input v-model="extAccount" placeholder="Mock：ext01" autocomplete="username" />
-                  </el-form-item>
-                  <el-form-item label="短信验证码">
-                    <div class="sms-row">
-                      <el-input v-model="extSmsCode" placeholder="Mock：888888" @keyup.enter="submitExternal" />
-                      <el-button :disabled="smsCountdown > 0" @click="sendSms">
-                        {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : '发送验证码' }}
-                      </el-button>
-                    </div>
-                  </el-form-item>
-                  <el-button type="primary" class="advanced-btn" :loading="extSubmitting" @click="submitExternal">登 录</el-button>
-                </el-form>
-              </el-tab-pane>
-            </el-tabs>
-          </el-collapse-item>
-        </el-collapse>
       </div>
 
       <div class="login-footer">© 2026 酒店门店台账管理系统 · v1.0.0</div>
@@ -576,11 +424,6 @@ onBeforeUnmount(() => {
     font-size: 14px;
   }
 }
-.mfa-input :deep(input) {
-  letter-spacing: 8px;
-  text-align: center;
-  font-size: 18px;
-}
 
 /* 输入框：高 44 / 圆角 10 / 左图标 18px；聚焦与错误态由下列类切换 */
 .login-prefix { font-size: 18px; color: var(--lb-text-muted); transition: color var(--lb-transition-fast); }
@@ -626,13 +469,7 @@ onBeforeUnmount(() => {
 .login-btn + .login-btn { margin-left: 0; margin-top: 12px; }
 
 /* 原 Vue 高级登录入口 */
-.advanced-login { width: var(--lb-form-w); max-width: 100%; margin-top: 20px; }
-.advanced-btn { width: 100%; margin-left: 0; }
-.advanced-btn + .advanced-btn { margin-left: 0; margin-top: 10px; }
-.sms-row { display: flex; gap: 8px; width: 100%; }
 .divider { margin: 12px 0; }
-.mfa-input :deep(input) { letter-spacing: 8px; text-align: center; font-size: 18px; }
-.mfa-result :deep(.el-result__title) { font-size: 16px; }
 
 /* 断点：≤1100px 单栏（仅表单区） */
 @media (max-width: 1100px) {

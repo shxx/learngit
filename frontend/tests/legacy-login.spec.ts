@@ -65,8 +65,6 @@ describe('登录页 Vue 版 UI 交互', () => {
           },
         ],
         stubs: {
-          'el-collapse-item': true,
-          'el-tabs': true,
           'el-alert': true,
           'el-icon': true,
           'circle-check-filled': true,
@@ -103,8 +101,6 @@ describe('登录页 Vue 版 UI 交互', () => {
           },
         ],
         stubs: {
-          'el-collapse-item': true,
-          'el-tabs': true,
           'el-alert': true,
           'el-icon': true,
           'circle-check-filled': true,
@@ -119,6 +115,42 @@ describe('登录页 Vue 版 UI 交互', () => {
     // el-input 的 id 直接落在原生 input 上
     const accountInput = wrapper.find('input#login-account')
     expect((accountInput.element as HTMLInputElement).value).toBe('SH0136')
+    wrapper.unmount()
+  })
+
+  it('已移除「更多登录方式」折叠区，飞书与集团 SSO 入口常驻可见', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('更多登录方式')
+    expect(wrapper.find('.advanced-login').exists()).toBe(false)
+    expect(wrapper.text()).toContain('飞书登录')
+    expect(wrapper.text()).toContain('集团 SSO 统一登录')
     wrapper.unmount()
   })
 })
