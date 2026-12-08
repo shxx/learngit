@@ -8,7 +8,7 @@
  *
  * 错误码消费：40102/40103 全局 toast（http 层）；40104 停留本页提示；50301 展示故障态横幅；
  * 飞书回调结果由回调页经 query.feishu_error 带回，按 feishu-feedback.ts 映射就地展示 el-alert（与 logoutTip 互斥）。
- * 设计令牌：src/styles/legacy-brand.css（React global.css/theme.ts 的 Vue 版，--lb-* 前缀）。
+ * 设计令牌：统一引用 src/styles/main.scss 的 HOTE-10 公开令牌（唯一来源）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -18,7 +18,6 @@ import { ApiError } from '@/api/types'
 import feishuLogoUrl from '@/assets/feishu-logo.svg'
 import { feedbackFromQuery, type FeishuFeedbackType } from './feishu-feedback'
 import { getRememberedAccount, mockLogin, saveRememberedAccount } from '@/services/auth'
-import '@/styles/legacy-brand.css'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -446,17 +445,17 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* React 版登录页样式（login.css）迁移；令牌见 legacy-brand.css */
+/* React 版登录页样式（login.css）迁移；令牌统一引用 main.scss 的 HOTE-10 公开令牌 */
 .login-page {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
-  background: var(--lb-bg-page);
+  background: var(--bg-page);
 }
 .mobile-banner { display: none; }
 
 .brand-pane {
-  width: var(--lb-brand-split);
+  width: var(--brand-split);
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -467,65 +466,65 @@ onBeforeUnmount(() => {
     linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     radial-gradient(800px 480px at 6% 100%, rgba(255, 255, 255, 0.1), transparent 60%),
     radial-gradient(900px 500px at 100% 0%, rgba(255, 255, 255, 0.08), transparent 55%),
-    linear-gradient(155deg, var(--lb-navy-900) 0%, var(--lb-navy-600) 55%, var(--lb-navy-400) 100%);
+    var(--gradient-brand-pane);
   background-size: 176px 176px, 176px 176px, auto, auto, auto;
 }
 .brand-top { padding: 56px 64px 0; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
 .brand-logo {
-  width: 42px; height: 42px; border-radius: var(--lb-radius-control);
+  width: 42px; height: 42px; border-radius: var(--radius-md);
   display: grid; place-items: center; font-size: 20px; font-weight: 600;
-  color: var(--lb-gold); background: rgba(231, 184, 101, 0.12);
-  border: 1px solid rgba(231, 184, 101, 0.45); flex-shrink: 0;
+  color: var(--gold); background: var(--gold-bg);
+  border: 1px solid var(--gold-border); flex-shrink: 0;
 }
 .brand-name { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.4; }
-.brand-name-en { margin-top: 4px; font-size: 11px; letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.55); }
+.brand-name-en { margin-top: 4px; font-size: 11px; letter-spacing: 0.22em; color: var(--text-on-navy-muted); }
 .brand-main { margin-top: auto; padding: 0 80px 0 64px; }
 .brand-eyebrow {
-  display: flex; align-items: center; gap: 10px; color: var(--lb-gold);
+  display: flex; align-items: center; gap: 10px; color: var(--gold);
   font-size: 13px; font-weight: 500; letter-spacing: 0.08em;
 }
-.brand-eyebrow::before { content: ''; width: 24px; height: 2px; border-radius: 1px; background: var(--lb-gold); }
+.brand-eyebrow::before { content: ''; width: 24px; height: 2px; border-radius: 1px; background: var(--gold); }
 .brand-slogan { margin: 18px 0 0; font-size: 38px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
 .brand-slogan .dot { margin: 0 10px; }
-.brand-slogan .accent { color: var(--lb-gold); }
-.brand-desc { margin: 20px 0 0; max-width: 560px; font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.78); }
+.brand-slogan .accent { color: var(--gold); }
+.brand-desc { margin: 20px 0 0; max-width: 560px; font-size: 15px; line-height: 1.5; color: var(--text-on-navy-secondary); }
 .brand-points { margin: 40px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
 .brand-point { display: flex; align-items: flex-start; gap: 12px; }
-.brand-point-icon { font-size: 20px; line-height: 1; margin-top: 1px; color: var(--lb-gold); }
+.brand-point-icon { font-size: 20px; line-height: 1; margin-top: 1px; color: var(--gold); }
 .brand-point-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
 .brand-point-desc { margin-top: 4px; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.6); }
-.brand-footer { padding: 52px 64px 48px; font-size: 12px; color: rgba(255, 255, 255, 0.45); flex-shrink: 0; }
+.brand-footer { padding: 52px 64px 48px; font-size: 12px; color: var(--text-on-navy-footer); flex-shrink: 0; }
 
 .form-pane {
   flex: 1; min-width: 460px; position: relative; display: flex;
-  align-items: center; justify-content: center; background: var(--lb-bg-page);
+  align-items: center; justify-content: center; background: var(--bg-page);
 }
 .mini-brand { position: absolute; top: 32px; left: 40px; display: flex; align-items: center; gap: 12px; }
 .mini-brand-logo {
-  width: 36px; height: 36px; border-radius: var(--lb-radius-control);
-  background: var(--lb-primary); color: #fff; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: var(--radius-md);
+  background: var(--primary); color: #fff; display: grid; place-items: center;
   font-size: 17px; font-weight: 600;
 }
-.mini-brand-name { font-size: 14px; font-weight: 500; color: var(--lb-text-label); }
+.mini-brand-name { font-size: 14px; font-weight: 500; color: var(--text-label); }
 .login-body { padding: 96px 40px; width: 100%; }
-.login-form { width: var(--lb-form-w); max-width: 100%; }
-.login-title { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; color: var(--lb-text-title); }
-.login-subtitle { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--lb-text-body); }
+.login-form { width: var(--form-w); max-width: 100%; }
+.login-title { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; color: var(--text-title); }
+.login-subtitle { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--text-body); }
 .login-field { margin-top: 0; }
 .login-field-first { margin-top: 33px; }
-.login-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--lb-text-label); }
+.login-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--text-label); }
 .login-alert { margin-bottom: 12px; }
 
 /* 24px 常驻错误占位，防止出错时布局跳动 */
 .login-error {
   margin-top: 4px; min-height: 16px; font-size: 12px; line-height: 16px;
-  color: var(--lb-error); display: flex; align-items: center; gap: 4px;
+  color: var(--error); display: flex; align-items: center; gap: 4px;
 }
 /* ---- HOTE-14 飞书登录入口（设计稿 §核心组件 1：44px / 圆角 10 / 100% 宽 / logo 18 / 间距 8 / 12） ----
    全部尺寸与颜色引用现有基线令牌，不引入新风格；飞书品牌原色仅存在于官方 SVG 资源内。 */
 .feishu-login-btn.login-btn {
   height: 44px;
-  border-radius: var(--r-md);
+  border-radius: var(--radius-md);
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -549,14 +548,14 @@ onBeforeUnmount(() => {
 /* hover：主色淡底 + 主色边/字（不引入飞书色到系统界面） */
 .feishu-login-btn:hover:not(.is-loading),
 .feishu-login-btn:focus-visible:not(.is-loading) {
-  background: var(--primary-bg);
+  background: var(--primary-tint);
   border-color: var(--primary);
   color: var(--primary);
 }
 /* focus 无障碍：外层焦点环 */
 .feishu-login-btn:focus-visible {
   outline: none;
-  box-shadow: var(--ring);
+  box-shadow: var(--focus-ring);
 }
 /* active：轻微缩放 */
 .feishu-login-btn:active:not(.is-loading) {
@@ -583,30 +582,30 @@ onBeforeUnmount(() => {
 }
 
 /* 输入框：高 44 / 圆角 10 / 左图标 18px；聚焦与错误态由下列类切换 */
-.login-prefix { font-size: 18px; color: var(--lb-text-muted); transition: color var(--lb-transition-fast); }
-.login-input:focus-within .login-prefix { color: var(--lb-primary); }
-.login-input.is-error .login-prefix { color: var(--lb-error); }
+.login-prefix { font-size: 18px; color: var(--text-muted); transition: color var(--transition-fast); }
+.login-input:focus-within .login-prefix { color: var(--primary); }
+.login-input.is-error .login-prefix { color: var(--error); }
 
 .options-row { margin-top: 0; display: flex; align-items: center; justify-content: space-between; }
-.login-checkbox { font-size: 14px; color: var(--lb-text-label); }
+.login-checkbox { font-size: 14px; color: var(--text-label); }
 .forgot-link {
   padding: 0; border: none; background: none; font-size: 14px; line-height: 22px;
-  color: var(--lb-primary); cursor: pointer; transition: color var(--lb-transition-fast);
+  color: var(--primary); cursor: pointer; transition: color var(--transition-fast);
 }
-.forgot-link:hover { color: var(--lb-primary-hover); }
-.forgot-link:active { color: var(--lb-primary-active); }
+.forgot-link:hover { color: var(--primary-hover); }
+.forgot-link:active { color: var(--primary-active); }
 
 .login-submit {
-  margin-top: 18px; width: 100%; height: var(--lb-control-h);
-  border: none; border-radius: var(--lb-radius-control);
-  background: var(--lb-primary); color: #fff; font-size: 15px; font-weight: 600;
+  margin-top: 18px; width: 100%; height: var(--control-h);
+  border: none; border-radius: var(--radius-md);
+  background: var(--primary); color: #fff; font-size: 15px; font-weight: 600;
   letter-spacing: 0.06em; cursor: pointer;
-  transition: background var(--lb-transition-fast), box-shadow var(--lb-transition-fast), transform var(--lb-transition-fast);
+  transition: background var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
 }
-.login-submit:not(:disabled):hover { background: var(--lb-primary-hover); box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28); }
-.login-submit:not(:disabled):active { background: var(--lb-primary-active); transform: scale(0.99); }
-.login-submit:disabled { background: var(--lb-primary-disabled-bg); color: #fff; cursor: not-allowed; }
-.login-submit:disabled.login-submit-loading { background: rgba(29, 78, 216, 0.85); }
+.login-submit:not(:disabled):hover { background: var(--primary-hover); box-shadow: var(--shadow-primary); }
+.login-submit:not(:disabled):active { background: var(--primary-active); transform: scale(0.99); }
+.login-submit:disabled { background: var(--primary-disabled-bg); color: #fff; cursor: not-allowed; }
+.login-submit:disabled.login-submit-loading { background: var(--primary-hover); opacity: 0.85; }
 .login-spinner {
   width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.35);
   border-top-color: #fff; border-radius: 50%; display: inline-block;
@@ -614,11 +613,11 @@ onBeforeUnmount(() => {
 }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 
-.agreement { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--lb-text-muted); text-align: center; }
+.agreement { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--text-muted); text-align: center; }
 .agreement u { text-underline-offset: 2px; }
 .login-footer {
   position: absolute; bottom: 28px; left: 0; right: 0; text-align: center;
-  font-size: 12px; color: var(--lb-text-muted);
+  font-size: 12px; color: var(--text-muted);
 }
 
 /* 三方登录按钮基础样式（飞书 / SSO 常驻入口） */
@@ -626,7 +625,7 @@ onBeforeUnmount(() => {
 .login-btn + .login-btn { margin-left: 0; margin-top: 12px; }
 
 /* 原 Vue 高级登录入口 */
-.advanced-login { width: var(--lb-form-w); max-width: 100%; margin-top: 20px; }
+.advanced-login { width: var(--form-w); max-width: 100%; margin-top: 20px; }
 .advanced-btn { width: 100%; margin-left: 0; }
 .advanced-btn + .advanced-btn { margin-left: 0; margin-top: 10px; }
 .sms-row { display: flex; gap: 8px; width: 100%; }
@@ -641,17 +640,17 @@ onBeforeUnmount(() => {
 }
 /* 断点：≤480px 88px 渐变品牌横幅 + 圆角卡片 */
 @media (max-width: 480px) {
-  .login-page { padding: 24px; background: var(--lb-bg-canvas-mobile); }
+  .login-page { padding: 24px; background: var(--canvas-mobile); }
   .form-pane {
     flex-direction: column; align-items: stretch; justify-content: flex-start;
     min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px);
-    border-radius: 16px; overflow: hidden; background: var(--lb-bg-page);
+    border-radius: 16px; overflow: hidden; background: var(--bg-page);
     box-shadow: 0 12px 32px rgba(15, 23, 42, 0.1);
   }
   .mobile-banner {
     display: flex; align-items: center; gap: 12px; height: 88px; padding: 0 24px;
     flex-shrink: 0; color: #fff;
-    background-image: linear-gradient(96deg, var(--lb-navy-900) 0%, var(--lb-navy-banner-end) 100%);
+    background-image: linear-gradient(96deg, var(--navy-900) 0%, var(--navy-banner-end) 100%);
   }
   .mobile-banner .brand-logo { width: 36px; height: 36px; font-size: 17px; }
   .mobile-banner .brand-name { font-size: 14px; }

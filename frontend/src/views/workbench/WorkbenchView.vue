@@ -33,23 +33,23 @@ const loginState = computed<LoginState>(() => {
 </template>
 
 <style scoped>
-/* React 版 workbench.css 迁移；令牌 --lb-* 见 legacy-brand.css */
+/* React 版 workbench.css 迁移；令牌统一引用 main.scss 的 HOTE-10 公开令牌 */
 .workbench-page {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--lb-bg-page);
+  background: var(--bg-page);
 }
 .workbench-header {
   display: flex; align-items: center; gap: 12px; padding: 16px 24px;
-  background: #fff; border-bottom: 1px solid var(--lb-border);
+  background: #fff; border-bottom: 1px solid var(--border-light);
 }
 .workbench-logo {
-  width: 36px; height: 36px; border-radius: var(--lb-radius-control);
-  background: var(--lb-primary); color: #fff; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: var(--radius-md);
+  background: var(--primary); color: #fff; display: grid; place-items: center;
   font-size: 17px; font-weight: 600;
 }
 .workbench-main { flex: 1; padding: 48px 24px; text-align: center; }
-.workbench-main h2 { margin: 0; font-size: 22px; color: var(--lb-text-title); }
-.workbench-main p { margin: 12px 0 0; font-size: 14px; color: var(--lb-text-body); }
+.workbench-main h2 { margin: 0; font-size: 22px; color: var(--text-title); }
+.workbench-main p { margin: 12px 0 0; font-size: 14px; color: var(--text-body); }
 </style>

@@ -18,11 +18,15 @@
   --d1: 0.15s;
   --d2: 0.25s;
   --d3: 0.45s;
+  --transition-fast: 150ms ease; /* DESIGN.md §7 fast：颜色类 */
 
   /* 布局 */
   --sidebar-w: 236px;
   --sidebar-w-collapsed: 64px;
   --topbar-h: 58px;
+  --control-h: 44px; /* design-tokens.json componentSizing.controlHeight.default */
+  --form-w: 400px; /* design-tokens.json layout.login.formWidth */
+  --brand-split: 55%; /* design-tokens.json layout.login.brandSplit */
 
   /* —— 品牌主色（DESIGN.md §2.1） —— */
   --primary: #2563eb;
@@ -32,6 +36,7 @@
   --primary-tint: #eff4ff;
   --primary-plain-border: #bed0f9;
   --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  --focus-ring-error: 0 0 0 3px rgba(220, 38, 38, 0.12);
   --shadow-primary: 0 2px 8px rgba(29, 78, 216, 0.28);
 
   /* —— 品牌深蓝与点缀金（DESIGN.md §2.2；--navy-1/2、--brass 为过渡存储） —— */
@@ -40,8 +45,11 @@
   --navy-2: #10316b;
   --navy-600: var(--navy-2);
   --navy-400: #1c4fa8;
+  --navy-banner-end: #143b80; /* DESIGN.md §2.2 / design-tokens.json color.navy.bannerEnd */
   --brass: #e7b865;
   --gold: var(--brass);
+  --gold-border: rgba(231, 184, 101, 0.45);
+  --gold-bg: rgba(231, 184, 101, 0.12);
   --gradient-brand-pane: linear-gradient(155deg, #0a1f44 0%, #10316b 55%, #1c4fa8 100%);
   --gradient-sidebar: linear-gradient(160deg, var(--navy-900) 0%, var(--navy-600) 100%);
 
@@ -66,6 +74,12 @@
   --text-3: #94a3b8;
   --text-muted: var(--text-3);
   --text-label: #334155;
+  /* 深蓝底文字（DESIGN.md §2.3 / design-tokens.json color.neutral.textOnNavy*） */
+  --text-on-navy: #ffffff;
+  --text-on-navy-secondary: rgba(255, 255, 255, 0.78);
+  --text-on-navy-muted: rgba(255, 255, 255, 0.55);
+  --text-on-navy-footer: rgba(255, 255, 255, 0.45);
+  --canvas-mobile: #e2e8f0;
 
   /* —— 语义色（DESIGN.md §2.4，base/text/bg/border 四态；--green/amber/red/gray 系为过渡存储） —— */
   --success: #16a34a;

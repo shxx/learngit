@@ -74,7 +74,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg);
+  background: var(--bg-page);
 }
 .feishu-loading {
   display: flex;
@@ -82,10 +82,10 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 32px 40px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
   color: var(--primary);
 }
 .feishu-loading__title {
