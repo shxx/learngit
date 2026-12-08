@@ -1,0 +1,60 @@
+/**
+ * 登录页视觉兼容层（由 React src/styles/global.css + theme.ts 重写引入的 --lb-* 命名空间）。
+ *
+ * 设计整改（HOTE-10）：本文件不再定义任何色值/尺寸字面量，全部改为全局基线令牌别名。
+ * 唯一来源为 docs/design-tokens.json → frontend/src/styles/main.scss 的 :root 公开令牌；
+ * 改色只改 main.scss 一处，避免双令牌体系漂移。
+ */
+:root {
+  /* 主色 */
+  --lb-primary: var(--primary);
+  --lb-primary-hover: var(--primary-hover);
+  --lb-primary-active: var(--primary-active);
+  --lb-primary-disabled-bg: var(--primary-disabled-bg);
+  --lb-primary-ring: var(--focus-ring);
+  --lb-primary-tint: var(--primary-tint);
+  --lb-shadow-primary: var(--shadow-primary);
+
+  /* 品牌深蓝渐变 */
+  --lb-navy-900: var(--navy-900);
+  --lb-navy-600: var(--navy-600);
+  --lb-navy-400: var(--navy-400);
+  --lb-navy-banner-end: var(--navy-banner-end);
+
+  /* 点缀金（品牌区专用） */
+  --lb-gold: var(--gold);
+  --lb-gold-border: var(--gold-border);
+  --lb-gold-bg: var(--gold-bg);
+
+  /* 文字 */
+  --lb-text-title: var(--text-title);
+  --lb-text-body: var(--text-body);
+  --lb-text-muted: var(--text-muted);
+  --lb-text-label: var(--text-label);
+  --lb-text-on-navy: var(--text-on-navy);
+  --lb-text-on-navy-secondary: var(--text-on-navy-secondary);
+  --lb-text-on-navy-muted: var(--text-on-navy-muted);
+  --lb-text-on-navy-footer: var(--text-on-navy-footer);
+
+  /* 描边 / 背景 */
+  --lb-border: var(--border);
+  --lb-bg-page: var(--bg-page);
+  --lb-bg-input: var(--bg-surface);
+  --lb-bg-canvas-mobile: var(--canvas-mobile);
+
+  /* 状态色 */
+  --lb-error: var(--error);
+  --lb-error-ring: var(--focus-ring-error);
+  --lb-success: var(--success);
+  --lb-warning: var(--warning);
+
+  /* 形状 / 尺寸 */
+  --lb-radius-control: var(--radius-md);
+  --lb-control-h: var(--control-h);
+  --lb-form-w: var(--form-w);
+  --lb-brand-split: var(--brand-split);
+
+  /* 字族 / 动效 */
+  --lb-font-family: var(--font-sans);
+  --lb-transition-fast: var(--transition-fast);
+}
