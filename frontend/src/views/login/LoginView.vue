@@ -376,6 +376,21 @@ onBeforeUnmount(() => {
           <p class="agreement">登录即代表您已阅读并同意<u>《账号使用规范》</u>与<u>《数据保密协议》</u>。</p>
         </form>
 
+        <!-- 三方登录入口：常驻可见，与「更多登录方式」折叠区平级 -->
+        <el-divider class="divider">或</el-divider>
+        <el-button
+          class="login-btn feishu-login-btn"
+          plain
+          :loading="feishuRedirecting"
+          @click="goFeishu"
+        >
+          <img :src="feishuLogoUrl" alt="飞书" class="feishu-logo" />
+          <span>飞书登录</span>
+        </el-button>
+        <el-button class="login-btn" plain @click="goSso">
+          <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
+        </el-button>
+
         <!-- 原 Vue 三通道能力（保留，折叠在下方，避免干扰主入口） -->
         <el-collapse class="advanced-login">
           <el-collapse-item title="更多登录方式（内部 MFA / 外部加盟 / SSO）" name="advanced">
@@ -421,15 +436,6 @@ onBeforeUnmount(() => {
                 </el-form>
               </el-tab-pane>
             </el-tabs>
-            <el-divider class="divider">或</el-divider>
-            <!-- HOTE-14 飞书登录入口：与集团 SSO 同级并列，不新增第二条分割线 -->
-            <el-button class="advanced-btn feishu-login-btn" plain :loading="feishuRedirecting" @click="goFeishu">
-              <img :src="feishuLogoUrl" alt="飞书" class="feishu-logo" />
-              <span>飞书登录</span>
-            </el-button>
-            <el-button class="advanced-btn" plain @click="goSso">
-              <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
-            </el-button>
           </el-collapse-item>
         </el-collapse>
       </div>
@@ -614,6 +620,10 @@ onBeforeUnmount(() => {
   position: absolute; bottom: 28px; left: 0; right: 0; text-align: center;
   font-size: 12px; color: var(--lb-text-muted);
 }
+
+/* 三方登录按钮基础样式（飞书 / SSO 常驻入口） */
+.login-btn { width: 100%; margin-left: 0; }
+.login-btn + .login-btn { margin-left: 0; margin-top: 12px; }
 
 /* 原 Vue 高级登录入口 */
 .advanced-login { width: var(--lb-form-w); max-width: 100%; margin-top: 20px; }
