@@ -209,53 +209,58 @@ Linux/CI 上新版 Docker 同样支持 1.44，CI 已统一追加该参数。
 # Web 前端 v2 · React 版（首版登录页）
 
 
-B 端内部管理系统（门店店长 / 值班经理 / 集团督导使用）。当前首版交付 **登录页**，工作台为占位页。
+B 端内部管理系统（门店店长 / 值班经理 / 集团督导使用）。前端统一在 `frontend/` 目录，以 Vue 框架实现；登录页与工作台视觉交互沿用 HOTE-6 设计方案。
 
 ## 技术栈
 
-- Vite 5 + React 18 + TypeScript
-- Ant Design 5（主题 token 一次集中配置，见 `src/theme.ts`）
-- react-router-dom 6
+- Vite 6 + Vue 3 + TypeScript（`frontend/` 唯一前端工程）
+- Element Plus 2（设计令牌集中配置于 `frontend/src/styles/main.scss`）
+- vue-router 4 + Pinia + 契约驱动 Mock
 
 ## 本地运行
 
 ```bash
-npm install
-npm run dev       # http://localhost:5173
+cd frontend
+pnpm install
+pnpm dev           # http://localhost:5180
 ```
 
-生产构建与预览：
+类型检查 / 构建 / 测试：
 
 ```bash
-npm run build     # tsc 类型检查 + vite 构建，产物在 dist/
-npm run preview
+pnpm typecheck
+pnpm build
+pnpm test
 ```
 
 ## Mock 登录账号
 
-登录接口当前为前端 mock（`src/services/auth.ts`），接入真实网关时仅需替换该文件实现：
+登录走契约驱动 Mock（`frontend/src/mock/`），演示账号：
 
-| 账号 | 密码 | 结果 |
-| --- | --- | --- |
-| `SH0136` | `123456` | 成功，跳转工作台 |
-| 其他任意组合 | — | 失败，toast 提示并保留输入 |
+| 通道 | 账号 | 密码 / 验证码 | 结果 |
+| --- | --- | --- | --- |
+| 内部账号 + MFA | `admin` | `Hq@2026` + 动态码 `123456` | 成功，跳转工作台 |
+| 外部加盟账号 | `ext01` | `888888` | 成功，跳转工作台 |
+| 其他任意组合 | — | — | 失败，toast 提示并保留输入 |
 
 ## 设计稿
 
-依据 issue HOTE-6 设计师视觉方案与三张渲染图（桌面全貌 / 组件四态 / 移动端）实现。设计 token 集中在两处，改值需同步：
-
-- CSS 变量：`src/styles/global.css`（:root）
-- antd 主题：`src/theme.ts`
+依据 issue HOTE-6 设计师视觉方案与三张渲染图（桌面全貌 / 组件四态 / 移动端）实现。设计 token 集中在 `frontend/src/styles/main.scss`（:root），其中含由 React 版 `global.css` / `theme.ts` 迁移的令牌别名（`--control-h`、`--gold`、`--brand-split` 等），改值只需维护该文件。
 
 ## 目录结构
 
 ```
-src/
-  main.tsx               入口（ConfigProvider 全局主题 + 路由）
-  App.tsx                路由：/login、/workbench
-  theme.ts               antd 主题 token
-  styles/global.css      :root 设计 token + 基础样式
-  services/auth.ts       mock 登录 + 记住账号（localStorage 只存账号）
-  pages/login/           登录页（布局、四态、校验、响应式）
-  pages/workbench/       工作台占位页
+frontend/src/
+  main.ts                 入口（Element Plus + Pinia + 路由 + Mock）
+  App.vue                 根组件
+  router/index.ts         权限元数据驱动的路由与守卫
+  stores/auth.ts          会话 / 权限 / 三通道登录
+  api/                    契约生成接口、类型、错误处理
+  mock/                   契约驱动 Mock 引擎
+  layout/                 全站布局（侧栏、顶栏、搜索、通知）
+  styles/main.scss        设计令牌 + 全局样式
+  views/login/            登录页（双栏品牌区 + 三通道 + 字段校验）
+  views/dashboard/        工作台（登录欢迎条 + 指标带 + 动态）
+  views/stores/           门店档案 / 详情
+  views/error/            403 / 404
 ```

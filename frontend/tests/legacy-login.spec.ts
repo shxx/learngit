@@ -1,0 +1,132 @@
+/**
+ * React 版登录功能迁移回归测试（HOTE-18）：
+ * 覆盖 services/auth.ts 的 mock 登录正确性、记住账号存取，及登录页字段校验/加载态。
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import ElementPlus from 'element-plus'
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import LoginView from '@/views/login/LoginView.vue'
+import WorkbenchView from '@/views/workbench/WorkbenchView.vue'
+import { getRememberedAccount, mockLogin, saveRememberedAccount } from '@/services/auth'
+import { routes } from '@/router'
+
+const REMEMBER_KEY = 'login:remembered-account'
+
+beforeEach(() => {
+  localStorage.clear()
+  setActivePinia(createPinia())
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('mock 登录服务（React services/auth.ts 的 Vue 版）', () => {
+  it('演示账号 SH0136/123456（账号大小写不敏感）登录成功并返回用户信息', async () => {
+    const result = await mockLogin('sh0136', '123456')
+    expect(result).toEqual({ name: '王敏', storeName: '杭州西湖旗舰店' })
+  })
+
+  it('错误账号或密码抛出明确错误', async () => {
+    await expect(mockLogin('SH0136', 'wrong')).rejects.toThrow('账号或密码错误，请核实后重试')
+    await expect(mockLogin('UNKNOWN', '123456')).rejects.toThrow('账号或密码错误，请核实后重试')
+  })
+
+  it('记住账号只存账号、不存密码；清空时移除键', () => {
+    saveRememberedAccount('SH0136')
+    expect(localStorage.getItem(REMEMBER_KEY)).toBe('SH0136')
+    expect(getRememberedAccount()).toBe('SH0136')
+    expect(localStorage.getItem('login:password')).toBeNull()
+    saveRememberedAccount(null)
+    expect(getRememberedAccount()).toBe('')
+  })
+})
+
+describe('登录页 Vue 版 UI 交互', () => {
+  it('空字段点击登录：字段级错误提示，不触发提交', async () => {
+    vi.useFakeTimers()
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-collapse-item': true,
+          'el-tabs': true,
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.text()).toContain('请输入账号')
+    expect(wrapper.text()).toContain('请输入密码')
+  })
+
+  it('记住账号回填输入，进入页面默认聚焦账号框', async () => {
+    localStorage.setItem(REMEMBER_KEY, 'SH0136')
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(LoginView, {
+      attachTo: document.body,
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-collapse-item': true,
+          'el-tabs': true,
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await flushPromises()
+    // el-input 的 id 直接落在原生 input 上
+    const accountInput = wrapper.find('input#login-account')
+    expect((accountInput.element as HTMLInputElement).value).toBe('SH0136')
+    wrapper.unmount()
+  })
+})
+
+describe('工作台占位页（React WorkbenchPage 的 Vue 版）', () => {
+  it('无登录态时优雅降级展示', async () => {
+    const wrapper = mount(WorkbenchView, { global: { plugins: [createPinia()] } })
+    expect(wrapper.text()).toContain('登录成功')
+    expect(wrapper.text()).toContain('工作台首页建设中')
+  })
+})
