@@ -1,33 +1,92 @@
 <script setup lang="ts">
 /**
- * 登录页（FE1-02）：三条通道 ——
- * ① 内部本地账号 + 强制 MFA（两步：1.1 login → 40102/40103；1.2 mfa → 40104 停留重输）
- * ② 外部加盟店账号（1.7 sms-code → 1.8 ext-login）
- * ③ SSO 跳转入口（1.3；Mock 演示 50301 故障兜底，仅保留本地+MFA 入口，AUTH-05 无绕过）
+ * 登录页（由 React src/pages/login/LoginPage.tsx + login.css 用 Vue3 重写，并合并原 Vue 三通道能力）：
+ * ① 主入口「账号密码登录」：React 版 UI 与交互——品牌区/表单区双栏、字段失焦校验、
+ *    记住账号回填、加载中 spinner、忘记密码提示，mock 登录 SH0136/123456（services/auth.ts）。
+ * ② 原 Vue 能力保留：内部账号 + 强制 MFA、外部加盟账号短信登录、SSO 入口、登出原因横幅。
  *
- * 错误码消费：40102/40103 全局 toast（http 层）；40104 停留本页提示；50301 展示故障态横幅。
+ * 设计令牌：src/styles/legacy-brand.css（React global.css/theme.ts 的 Vue 版，--lb-* 前缀）。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { ApiError } from '@/api/types'
+import { getRememberedAccount, mockLogin, saveRememberedAccount } from '@/services/auth'
+import '@/styles/legacy-brand.css'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const activeTab = ref<'internal' | 'external'>('internal')
+const BRAND_POINTS = [
+  { title: '交接班台账', desc: '班次事务逐项交接，责任到人' },
+  { title: '钥匙与物资借还', desc: '全程留痕，去向随时可查' },
+  { title: '现金与事件记录', desc: '异常即时上报，处理全程闭环' },
+]
 
-// ---- 内部账号两步 ----
-const account = ref('')
+// ---- ① React 版：账号密码登录（主入口） ----
+const account = ref(getRememberedAccount())
 const password = ref('')
+const remember = ref(true)
+const errors = ref<{ account?: string; password?: string }>({})
+const loading = ref(false)
+// el-input 组件实例（暴露 focus()），对应 React 版 InputRef
+type InputInstance = { focus: () => void }
+const accountRef = ref<InputInstance | null>(null)
+const passwordRef = ref<InputInstance | null>(null)
+
+const validateAccount = (v: string) => (v.trim() ? '' : '请输入账号')
+const validatePassword = (v: string) => (v ? '' : '请输入密码')
+
+function onAccountInput() {
+  if (errors.value.account) errors.value.account = undefined
+}
+function onPasswordInput() {
+  if (errors.value.password) errors.value.password = undefined
+}
+function onAccountBlur() {
+  errors.value.account = validateAccount(account.value)
+}
+function onPasswordBlur() {
+  errors.value.password = validatePassword(password.value)
+}
+function onForgot() {
+  ElMessage.info('请联系系统管理员重置密码，或提交运维工单处理')
+}
+
+const canSubmit = computed(() => !!account.value.trim() && !!password.value && !loading.value)
+
+async function submitPasswordLogin() {
+  if (loading.value) return // 防重复提交
+  const next = { account: validateAccount(account.value), password: validatePassword(password.value) }
+  errors.value = next
+  if (next.account || next.password) {
+    await nextTick()
+    ;(next.account ? accountRef : passwordRef).value?.focus()
+    return
+  }
+  loading.value = true
+  try {
+    const result = await mockLogin(account.value.trim(), password.value)
+    saveRememberedAccount(remember.value ? account.value.trim() : null)
+    await afterLogin({ name: result.name, storeName: result.storeName })
+  } catch (err) {
+    // 失败 toast，保留输入内容不清空
+    ElMessage.error(err instanceof Error ? err.message : '登录失败，请稍后重试')
+  } finally {
+    loading.value = false
+  }
+}
+
+// ---- ② 原 Vue 三通道能力（保留） ----
+const activeTab = ref<'mfa' | 'external'>('mfa')
+const mfaAccount = ref('')
+const mfaPassword = ref('')
 const mfaCode = ref('')
 const step = ref<'credentials' | 'mfa'>('credentials')
-const internalSubmitting = ref(false)
+const mfaSubmitting = ref(false)
 const mfaError = ref('')
-
-// ---- 外部账号 ----
 const extAccount = ref('')
 const extSmsCode = ref('')
 const extSubmitting = ref(false)
@@ -37,32 +96,27 @@ let smsTimer: ReturnType<typeof setInterval> | null = null
 const mfaUserLabel = computed(() => auth.loginTokenUser?.name ?? '')
 const logoutTip = computed(() => {
   switch (auth.logoutReason) {
-    case 'expired':
-      return '登录已失效，请重新登录'
-    case 'frozen':
-      return '账号已停用，请联系管理员'
-    case 'sso-down':
-      return '统一登录暂不可用，请使用本地账号 + MFA 登录'
-    default:
-      return ''
+    case 'expired': return '登录已失效，请重新登录'
+    case 'frozen': return '账号已停用，请联系管理员'
+    case 'sso-down': return '统一登录暂不可用，请使用本地账号 + MFA 登录'
+    default: return ''
   }
 })
 
 async function submitInternal() {
-  if (!account.value || !password.value) {
+  if (!mfaAccount.value || !mfaPassword.value) {
     ElMessage.warning('请输入账号与密码')
     return
   }
-  internalSubmitting.value = true
+  mfaSubmitting.value = true
   mfaError.value = ''
   try {
-    await auth.login(account.value.trim(), password.value)
+    await auth.login(mfaAccount.value.trim(), mfaPassword.value)
     step.value = 'mfa'
   } catch (e) {
-    // 40102/40103 已由 http 层 toast；这里不重复提示
     if (!(e instanceof ApiError)) console.warn(e)
   } finally {
-    internalSubmitting.value = false
+    mfaSubmitting.value = false
   }
 }
 
@@ -71,17 +125,16 @@ async function submitMfa() {
     mfaError.value = '请输入 6 位数字动态码'
     return
   }
-  internalSubmitting.value = true
+  mfaSubmitting.value = true
   mfaError.value = ''
   try {
     await auth.verifyMfa(mfaCode.value.trim())
     await afterLogin()
   } catch (e) {
-    // 40104：停留 MFA 页提示重新输入（规范 §3.3）
     if (e instanceof ApiError && e.code === 40104) mfaError.value = e.message
     else if (!(e instanceof ApiError)) console.warn(e)
   } finally {
-    internalSubmitting.value = false
+    mfaSubmitting.value = false
   }
 }
 
@@ -114,7 +167,6 @@ async function sendSms() {
     ElMessage.success(`验证码已发送（${res.expires_in ?? 300}s 内有效，Mock 固定 888888）`)
     startSmsCountdown()
   } catch (e) {
-    // 42901 退避重试已由 http 层处理；仍失败则不重复提示
     if (!(e instanceof ApiError)) console.warn(e)
   }
 }
@@ -129,24 +181,26 @@ async function submitExternal() {
     await auth.extLogin(extAccount.value.trim(), extSmsCode.value.trim())
     await afterLogin()
   } catch (e) {
-    // 40102/40103 已由 http 层 toast（防枚举不提示差异）
     if (!(e instanceof ApiError)) console.warn(e)
   } finally {
     extSubmitting.value = false
   }
 }
 
-async function afterLogin() {
+/** 登录成功回跳：默认工作台（对齐 React /workbench），支持 ?redirect= 指定 */
+async function afterLogin(loginState?: { name: string; storeName: string }) {
   auth.logoutReason = ''
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
-  await router.replace(redirect)
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/workbench'
+  await router.replace({ path: redirect, state: loginState })
 }
 
-/** SSO 主路径：整页跳转 IdP（1.3）。Mock 环境该请求返回 50301，由 http 层置故障态并回到本页 */
 function goSso() {
   window.location.href = auth.ssoEntryUrl()
 }
 
+onMounted(() => {
+  accountRef.value?.focus() // 进入页面默认聚焦账号框
+})
 onBeforeUnmount(() => {
   if (smsTimer) clearInterval(smsTimer)
 })
@@ -154,178 +208,342 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="login-page">
-    <div class="login-card">
-      <div class="login-brand">
-        <div class="logo">锦</div>
-        <div class="brand-text">
-          <h2>门店台账管理系统</h2>
-          <p class="sub">STORE LEDGER · 统一门店主数据与全过程记录平台</p>
+    <aside class="brand-pane">
+      <div class="brand-top">
+        <span class="brand-logo">台</span>
+        <div>
+          <div class="brand-name">酒店门店台账管理系统</div>
+          <div class="brand-name-en">HOTEL STORE LEDGER PLATFORM</div>
+        </div>
+      </div>
+      <div class="brand-main">
+        <div class="brand-eyebrow">LEDGER · 门店数字化运营</div>
+        <h1 class="brand-slogan">
+          让每一家门店
+          <br />
+          账清<span class="dot">·</span>事明<span class="dot">·</span>责<span class="accent">清</span>
+        </h1>
+        <p class="brand-desc">
+          覆盖交接班、钥匙、现金、事件与物资的全过程记录，为门店运营留下可追溯的每一笔。
+        </p>
+        <ul class="brand-points">
+          <li v-for="p in BRAND_POINTS" :key="p.title" class="brand-point">
+            <el-icon class="brand-point-icon"><CircleCheckFilled /></el-icon>
+            <div>
+              <div class="brand-point-title">{{ p.title }}</div>
+              <div class="brand-point-desc">{{ p.desc }}</div>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <div class="brand-footer">集团统一门店主数据 · 全过程记录平台</div>
+    </aside>
+
+    <main class="form-pane">
+      <!-- ≤480px 顶部 88px 渐变品牌横幅，替代左侧品牌区 -->
+      <div class="mobile-banner">
+        <span class="brand-logo">台</span>
+        <div>
+          <div class="brand-name">酒店门店台账管理系统</div>
+          <div class="brand-name-en">HOTEL STORE LEDGER PLATFORM</div>
         </div>
       </div>
 
-      <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
+      <div class="mini-brand">
+        <span class="mini-brand-logo">台</span>
+        <span class="mini-brand-name">门店台账管理系统</span>
+      </div>
 
-      <el-tabs v-model="activeTab" stretch>
-        <el-tab-pane label="内部账号" name="internal">
-          <template v-if="step === 'credentials'">
-            <el-form label-position="top" @submit.prevent="submitInternal">
-              <el-form-item label="账号">
-                <el-input v-model="account" placeholder="受控账号（Mock：admin / frozen）" autocomplete="username" />
-              </el-form-item>
-              <el-form-item label="密码">
-                <el-input v-model="password" type="password" show-password placeholder="Mock：Hq@2026" autocomplete="current-password" @keyup.enter="submitInternal" />
-              </el-form-item>
-              <el-button type="primary" class="login-btn" :loading="internalSubmitting" @click="submitInternal">登 录</el-button>
-            </el-form>
-          </template>
+      <div class="login-body">
+        <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
+        <form class="login-form" novalidate @submit.prevent="submitPasswordLogin">
+          <h2 class="login-title">欢迎回来</h2>
+          <p class="login-subtitle">请使用门店账号登录，开始今日的台账工作</p>
 
-          <template v-else>
-            <el-result icon="success" :title="`身份校验通过：${mfaUserLabel}`" sub-title="请输入动态码完成二次验证" class="mfa-result" />
-            <el-form label-position="top" @submit.prevent="submitMfa">
-              <el-form-item label="动态码（6 位）" :error="mfaError || undefined">
-                <el-input v-model="mfaCode" maxlength="6" placeholder="Mock：123456" class="mfa-input" @keyup.enter="submitMfa" />
-              </el-form-item>
-              <el-button type="primary" class="login-btn" :loading="internalSubmitting" @click="submitMfa">验 证</el-button>
-              <el-button class="login-btn" @click="backToCredentials">返回重新登录</el-button>
-            </el-form>
-          </template>
-        </el-tab-pane>
+          <div class="login-field login-field-first">
+            <label class="login-label" for="login-account">账号</label>
+            <el-input
+              id="login-account"
+              ref="accountRef"
+              v-model="account"
+              class="login-input"
+              :class="{ 'is-error': !!errors.account }"
+              placeholder="请输入工号 / 手机号"
+              :disabled="loading"
+              autocomplete="username"
+              :aria-invalid="!!errors.account"
+              @input="onAccountInput"
+              @blur="onAccountBlur"
+              @keyup.enter="submitPasswordLogin"
+            >
+              <template #prefix><el-icon class="login-prefix"><User /></el-icon></template>
+            </el-input>
+            <div id="login-account-error" class="login-error">
+              <template v-if="errors.account">
+                <el-icon aria-hidden="true"><WarningFilled /></el-icon>
+                <span>{{ errors.account }}</span>
+              </template>
+            </div>
+          </div>
 
-        <el-tab-pane label="外部加盟账号" name="external">
-          <el-form label-position="top" @submit.prevent="submitExternal">
-            <el-form-item label="加盟店账号">
-              <el-input v-model="extAccount" placeholder="Mock：ext01" autocomplete="username" />
-            </el-form-item>
-            <el-form-item label="短信验证码">
-              <div class="sms-row">
-                <el-input v-model="extSmsCode" placeholder="Mock：888888" @keyup.enter="submitExternal" />
-                <el-button :disabled="smsCountdown > 0" @click="sendSms">
-                  {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : '发送验证码' }}
-                </el-button>
-              </div>
-            </el-form-item>
-            <el-button type="primary" class="login-btn" :loading="extSubmitting" @click="submitExternal">登 录</el-button>
-          </el-form>
-        </el-tab-pane>
-      </el-tabs>
+          <div class="login-field">
+            <label class="login-label" for="login-password">密码</label>
+            <el-input
+              id="login-password"
+              ref="passwordRef"
+              v-model="password"
+              class="login-input"
+              :class="{ 'is-error': !!errors.password }"
+              type="password"
+              show-password
+              placeholder="请输入登录密码"
+              :disabled="loading"
+              autocomplete="current-password"
+              :aria-invalid="!!errors.password"
+              @input="onPasswordInput"
+              @blur="onPasswordBlur"
+              @keyup.enter="submitPasswordLogin"
+            >
+              <template #prefix><el-icon class="login-prefix"><Lock /></el-icon></template>
+            </el-input>
+            <div id="login-password-error" class="login-error">
+              <template v-if="errors.password">
+                <el-icon aria-hidden="true"><WarningFilled /></el-icon>
+                <span>{{ errors.password }}</span>
+              </template>
+            </div>
+          </div>
 
-      <el-divider class="divider">或</el-divider>
-      <el-button class="login-btn" plain @click="goSso">
-        <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
-      </el-button>
+          <div class="options-row">
+            <el-checkbox v-model="remember" class="login-checkbox" :disabled="loading">记住账号</el-checkbox>
+            <button type="button" class="forgot-link" @click="onForgot">忘记密码？</button>
+          </div>
 
-      <p class="login-hint">Mock 演示：admin/Hq@2026 + 动态码 123456；frozen 账号演示 40103；ext01/888888 演示外部登录</p>
-    </div>
+          <button
+            type="submit"
+            class="login-submit"
+            :class="{ 'login-submit-loading': loading }"
+            :disabled="!canSubmit"
+            :aria-busy="loading"
+          >
+            <template v-if="loading"><span class="login-spinner" aria-hidden="true" />登录中…</template>
+            <template v-else>登 录</template>
+          </button>
 
-    <p class="login-foot">集团主数据 · 可信台账</p>
+          <p class="agreement">登录即代表您已阅读并同意<u>《账号使用规范》</u>与<u>《数据保密协议》</u>。</p>
+        </form>
+
+        <!-- 原 Vue 三通道能力（保留，折叠在下方，避免干扰主入口） -->
+        <el-collapse class="advanced-login">
+          <el-collapse-item title="更多登录方式（内部 MFA / 外部加盟 / SSO）" name="advanced">
+            <el-alert v-if="logoutTip" :title="logoutTip" type="warning" show-icon :closable="false" class="login-alert" />
+            <el-tabs v-model="activeTab" stretch>
+              <el-tab-pane label="内部账号 + MFA" name="mfa">
+                <template v-if="step === 'credentials'">
+                  <el-form label-position="top" @submit.prevent="submitInternal">
+                    <el-form-item label="账号">
+                      <el-input v-model="mfaAccount" placeholder="受控账号（Mock：admin / frozen）" autocomplete="username" />
+                    </el-form-item>
+                    <el-form-item label="密码">
+                      <el-input v-model="mfaPassword" type="password" show-password placeholder="Mock：Hq@2026" autocomplete="current-password" @keyup.enter="submitInternal" />
+                    </el-form-item>
+                    <el-button type="primary" class="advanced-btn" :loading="mfaSubmitting" @click="submitInternal">下一步</el-button>
+                  </el-form>
+                </template>
+                <template v-else>
+                  <el-result icon="success" :title="`身份校验通过：${mfaUserLabel}`" sub-title="请输入动态码完成二次验证" class="mfa-result" />
+                  <el-form label-position="top" @submit.prevent="submitMfa">
+                    <el-form-item label="动态码（6 位）" :error="mfaError || undefined">
+                      <el-input v-model="mfaCode" maxlength="6" placeholder="Mock：123456" class="mfa-input" @keyup.enter="submitMfa" />
+                    </el-form-item>
+                    <el-button type="primary" class="advanced-btn" :loading="mfaSubmitting" @click="submitMfa">验 证</el-button>
+                    <el-button class="advanced-btn" @click="backToCredentials">返回重新登录</el-button>
+                  </el-form>
+                </template>
+              </el-tab-pane>
+              <el-tab-pane label="外部加盟账号" name="external">
+                <el-form label-position="top" @submit.prevent="submitExternal">
+                  <el-form-item label="加盟店账号">
+                    <el-input v-model="extAccount" placeholder="Mock：ext01" autocomplete="username" />
+                  </el-form-item>
+                  <el-form-item label="短信验证码">
+                    <div class="sms-row">
+                      <el-input v-model="extSmsCode" placeholder="Mock：888888" @keyup.enter="submitExternal" />
+                      <el-button :disabled="smsCountdown > 0" @click="sendSms">
+                        {{ smsCountdown > 0 ? `${smsCountdown}s 后重发` : '发送验证码' }}
+                      </el-button>
+                    </div>
+                  </el-form-item>
+                  <el-button type="primary" class="advanced-btn" :loading="extSubmitting" @click="submitExternal">登 录</el-button>
+                </el-form>
+              </el-tab-pane>
+            </el-tabs>
+            <el-divider class="divider">或</el-divider>
+            <el-button class="advanced-btn" plain @click="goSso">
+              <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
+            </el-button>
+          </el-collapse-item>
+        </el-collapse>
+      </div>
+
+      <div class="login-footer">© 2026 酒店门店台账管理系统 · v1.0.0</div>
+    </main>
   </div>
 </template>
 
 <style scoped>
-/* 海军蓝主视觉 + 黄铜金描线（HOTE-4 令牌） */
+/* React 版登录页样式（login.css）迁移；令牌见 legacy-brand.css */
 .login-page {
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  background: var(--lb-bg-page);
+}
+.mobile-banner { display: none; }
+
+.brand-pane {
+  width: var(--lb-brand-split);
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  padding: 32px 16px;
-  background:
-    radial-gradient(1200px 500px at 20% -10%, rgba(22, 104, 220, 0.25), transparent 60%),
-    linear-gradient(160deg, var(--navy-1) 0%, var(--navy-2) 78%, #0f2a4b 100%);
-  position: relative;
-}
-.login-page::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent 6%, var(--brass) 30%, var(--brass) 70%, transparent 94%);
-  opacity: 0.85;
-}
-.login-card {
-  width: 400px;
-  max-width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-xl);
-  box-shadow: var(--sh-3);
-  padding: 26px 26px 20px;
-}
-.login-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.login-brand .logo {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #1e5fa8, #0c3c74);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   color: #fff;
-  font-weight: 700;
-  font-size: 17px;
-  box-shadow: inset 0 0 0 1px rgba(201, 164, 92, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
-  flex: none;
+  overflow: hidden;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    radial-gradient(800px 480px at 6% 100%, rgba(255, 255, 255, 0.1), transparent 60%),
+    radial-gradient(900px 500px at 100% 0%, rgba(255, 255, 255, 0.08), transparent 55%),
+    linear-gradient(155deg, var(--lb-navy-900) 0%, var(--lb-navy-600) 55%, var(--lb-navy-400) 100%);
+  background-size: 176px 176px, 176px 176px, auto, auto, auto;
 }
-.login-brand h2 {
-  margin: 0;
-  font-size: 17px;
-  color: var(--text-1);
-  letter-spacing: -0.01em;
+.brand-top { padding: 56px 64px 0; display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.brand-logo {
+  width: 42px; height: 42px; border-radius: var(--lb-radius-control);
+  display: grid; place-items: center; font-size: 20px; font-weight: 600;
+  color: var(--lb-gold); background: rgba(231, 184, 101, 0.12);
+  border: 1px solid rgba(231, 184, 101, 0.45); flex-shrink: 0;
 }
-.sub {
-  color: var(--text-3);
-  font-size: 11px;
-  margin: 3px 0 0;
-  letter-spacing: 0.04em;
+.brand-name { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.4; }
+.brand-name-en { margin-top: 4px; font-size: 11px; letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.55); }
+.brand-main { margin-top: auto; padding: 0 80px 0 64px; }
+.brand-eyebrow {
+  display: flex; align-items: center; gap: 10px; color: var(--lb-gold);
+  font-size: 13px; font-weight: 500; letter-spacing: 0.08em;
 }
-.login-alert {
-  margin-bottom: 8px;
+.brand-eyebrow::before { content: ''; width: 24px; height: 2px; border-radius: 1px; background: var(--lb-gold); }
+.brand-slogan { margin: 18px 0 0; font-size: 38px; line-height: 1.25; font-weight: 700; letter-spacing: 0.01em; }
+.brand-slogan .dot { margin: 0 10px; }
+.brand-slogan .accent { color: var(--lb-gold); }
+.brand-desc { margin: 20px 0 0; max-width: 560px; font-size: 15px; line-height: 1.5; color: rgba(255, 255, 255, 0.78); }
+.brand-points { margin: 40px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.brand-point { display: flex; align-items: flex-start; gap: 12px; }
+.brand-point-icon { font-size: 20px; line-height: 1; margin-top: 1px; color: var(--lb-gold); }
+.brand-point-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.brand-point-desc { margin-top: 4px; font-size: 13px; line-height: 1.5; color: rgba(255, 255, 255, 0.6); }
+.brand-footer { padding: 52px 64px 48px; font-size: 12px; color: rgba(255, 255, 255, 0.45); flex-shrink: 0; }
+
+.form-pane {
+  flex: 1; min-width: 460px; position: relative; display: flex;
+  align-items: center; justify-content: center; background: var(--lb-bg-page);
 }
-.login-btn {
-  width: 100%;
-  margin-top: 4px;
-  margin-left: 0;
+.mini-brand { position: absolute; top: 32px; left: 40px; display: flex; align-items: center; gap: 12px; }
+.mini-brand-logo {
+  width: 36px; height: 36px; border-radius: var(--lb-radius-control);
+  background: var(--lb-primary); color: #fff; display: grid; place-items: center;
+  font-size: 17px; font-weight: 600;
 }
-.login-btn + .login-btn {
-  margin-left: 0;
-  margin-top: 10px;
+.mini-brand-name { font-size: 14px; font-weight: 500; color: var(--lb-text-label); }
+.login-body { padding: 96px 40px; width: 100%; }
+.login-form { width: var(--lb-form-w); max-width: 100%; }
+.login-title { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; color: var(--lb-text-title); }
+.login-subtitle { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--lb-text-body); }
+.login-field { margin-top: 0; }
+.login-field-first { margin-top: 33px; }
+.login-label { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--lb-text-label); }
+.login-alert { margin-bottom: 12px; }
+
+/* 24px 常驻错误占位，防止出错时布局跳动 */
+.login-error {
+  margin-top: 4px; min-height: 16px; font-size: 12px; line-height: 16px;
+  color: var(--lb-error); display: flex; align-items: center; gap: 4px;
 }
-.mfa-input :deep(input) {
-  letter-spacing: 8px;
-  text-align: center;
-  font-size: 18px;
+
+/* 输入框：高 44 / 圆角 10 / 左图标 18px；聚焦与错误态由下列类切换 */
+.login-prefix { font-size: 18px; color: var(--lb-text-muted); transition: color var(--lb-transition-fast); }
+.login-input:focus-within .login-prefix { color: var(--lb-primary); }
+.login-input.is-error .login-prefix { color: var(--lb-error); }
+
+.options-row { margin-top: 0; display: flex; align-items: center; justify-content: space-between; }
+.login-checkbox { font-size: 14px; color: var(--lb-text-label); }
+.forgot-link {
+  padding: 0; border: none; background: none; font-size: 14px; line-height: 22px;
+  color: var(--lb-primary); cursor: pointer; transition: color var(--lb-transition-fast);
 }
-.mfa-result :deep(.el-result__title) {
-  font-size: 16px;
+.forgot-link:hover { color: var(--lb-primary-hover); }
+.forgot-link:active { color: var(--lb-primary-active); }
+
+.login-submit {
+  margin-top: 18px; width: 100%; height: var(--lb-control-h);
+  border: none; border-radius: var(--lb-radius-control);
+  background: var(--lb-primary); color: #fff; font-size: 15px; font-weight: 600;
+  letter-spacing: 0.06em; cursor: pointer;
+  transition: background var(--lb-transition-fast), box-shadow var(--lb-transition-fast), transform var(--lb-transition-fast);
 }
-.sms-row {
-  display: flex;
-  gap: 8px;
-  width: 100%;
+.login-submit:not(:disabled):hover { background: var(--lb-primary-hover); box-shadow: 0 2px 8px rgba(29, 78, 216, 0.28); }
+.login-submit:not(:disabled):active { background: var(--lb-primary-active); transform: scale(0.99); }
+.login-submit:disabled { background: var(--lb-primary-disabled-bg); color: #fff; cursor: not-allowed; }
+.login-submit:disabled.login-submit-loading { background: rgba(29, 78, 216, 0.85); }
+.login-spinner {
+  width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff; border-radius: 50%; display: inline-block;
+  margin-right: 8px; animation: login-spin 0.8s linear infinite; vertical-align: -3px;
 }
-.divider {
-  margin: 12px 0;
+@keyframes login-spin { to { transform: rotate(360deg); } }
+
+.agreement { margin: 12px 0 0; font-size: 12px; line-height: 1.6; color: var(--lb-text-muted); text-align: center; }
+.agreement u { text-underline-offset: 2px; }
+.login-footer {
+  position: absolute; bottom: 28px; left: 0; right: 0; text-align: center;
+  font-size: 12px; color: var(--lb-text-muted);
 }
-.login-hint {
-  color: var(--text-3);
-  font-size: 12px;
-  text-align: center;
-  margin: 10px 0 0;
-  line-height: 1.6;
+
+/* 原 Vue 高级登录入口 */
+.advanced-login { width: var(--lb-form-w); max-width: 100%; margin-top: 20px; }
+.advanced-btn { width: 100%; margin-left: 0; }
+.advanced-btn + .advanced-btn { margin-left: 0; margin-top: 10px; }
+.sms-row { display: flex; gap: 8px; width: 100%; }
+.divider { margin: 12px 0; }
+.mfa-input :deep(input) { letter-spacing: 8px; text-align: center; font-size: 18px; }
+.mfa-result :deep(.el-result__title) { font-size: 16px; }
+
+/* 断点：≤1100px 单栏（仅表单区） */
+@media (max-width: 1100px) {
+  .brand-pane { display: none; }
+  .form-pane { min-width: 0; width: 100%; }
 }
-.login-foot {
-  color: #6e86a3;
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  margin: 0;
+/* 断点：≤480px 88px 渐变品牌横幅 + 圆角卡片 */
+@media (max-width: 480px) {
+  .login-page { padding: 24px; background: var(--lb-bg-canvas-mobile); }
+  .form-pane {
+    flex-direction: column; align-items: stretch; justify-content: flex-start;
+    min-height: calc(100vh - 48px); min-height: calc(100dvh - 48px);
+    border-radius: 16px; overflow: hidden; background: var(--lb-bg-page);
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.1);
+  }
+  .mobile-banner {
+    display: flex; align-items: center; gap: 12px; height: 88px; padding: 0 24px;
+    flex-shrink: 0; color: #fff;
+    background-image: linear-gradient(96deg, var(--lb-navy-900) 0%, var(--lb-navy-banner-end) 100%);
+  }
+  .mobile-banner .brand-logo { width: 36px; height: 36px; font-size: 17px; }
+  .mobile-banner .brand-name { font-size: 14px; }
+  .mobile-banner .brand-name-en { margin-top: 2px; font-size: 10px; letter-spacing: 0.18em; }
+  .mini-brand { display: none; }
+  .login-body { flex: 1; display: flex; flex-direction: column; padding: 24px; }
+  .login-form { width: 100%; }
+  /* 防 iOS 聚焦自动缩放：输入框字号升 16px */
+  .login-input :deep(input) { font-size: 16px; }
+  .login-input :deep(input)::placeholder { font-size: 14px; }
+  .login-footer { position: static; margin-top: auto; padding-top: 24px; }
 }
 </style>

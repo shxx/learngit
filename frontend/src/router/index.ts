@@ -39,7 +39,8 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: () => import('@/layout/AppLayout.vue'),
-    redirect: '/dashboard',
+    // 对齐 React 版：根路径重定向到登录页（原 Vue 版为 /dashboard）
+    redirect: '/login',
     children: [
       {
         path: 'dashboard',
@@ -168,6 +169,13 @@ export const routes: RouteRecordRaw[] = [
         },
       },
     ],
+  },
+  {
+    // 工作台占位页（React src/pages/workbench 的 Vue 版）：演示 mock 登录成功后的跳转闭环
+    path: '/workbench',
+    name: 'workbench',
+    component: () => import('@/views/workbench/WorkbenchView.vue'),
+    meta: { title: '工作台', permission: '', public: true },
   },
   {
     path: '/403',
