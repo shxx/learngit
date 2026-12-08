@@ -53,6 +53,8 @@
   --lb-control-h: var(--control-h);
   --lb-form-w: var(--form-w);
   --lb-brand-split: var(--brand-split);
+  --lb-login-pad-x: var(--login-pad-x);
+  --lb-login-pad-y: var(--login-pad-y);
 
   /* 字族 / 动效 */
   --lb-font-family: var(--font-sans);

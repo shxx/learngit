@@ -153,6 +153,47 @@ describe('登录页 Vue 版 UI 交互', () => {
     expect(wrapper.text()).toContain('集团 SSO 统一登录')
     wrapper.unmount()
   })
+
+  it('账号/密码表单与三方入口同处统一宽度容器，按钮共享基线样式类', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await flushPromises()
+    const content = wrapper.find('.login-content')
+    expect(content.exists()).toBe(true)
+    // 表单与三方入口必须同处一个 400px 容器，保证输入框与按钮显示宽度一致
+    expect(content.find('form.login-form').exists()).toBe(true)
+    expect(content.find('input#login-account').exists()).toBe(true)
+    expect(content.find('input#login-password').exists()).toBe(true)
+    const buttons = content.findAll('button.login-btn')
+    expect(buttons).toHaveLength(2)
+    for (const btn of buttons) expect(btn.classes()).toContain('login-btn')
+    wrapper.unmount()
+  })
 })
 
 describe('工作台占位页（React WorkbenchPage 的 Vue 版）', () => {

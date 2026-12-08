@@ -183,109 +183,112 @@ onMounted(() => {
         <span class="mini-brand-name">门店台账管理系统</span>
       </div>
 
-      <!-- 飞书回调结果 / 登录失效提示：同一位置、互斥展示（飞书回调优先），不自动关闭、不阻断表单 -->
-      <el-alert
-        v-if="activeAlert"
-        :title="activeAlert.text"
-        :type="activeAlert.type"
-        show-icon
-        :closable="false"
-        class="login-alert"
-        role="alert"
-      />
+      <!-- 统一内容容器：标题/表单/三方入口同宽居中（设计整改 §1-3） -->
+      <div class="login-content">
+        <!-- 飞书回调结果 / 登录失效提示：同一位置、互斥展示（飞书回调优先），不自动关闭、不阻断表单 -->
+          <el-alert
+            v-if="activeAlert"
+            :title="activeAlert.text"
+            :type="activeAlert.type"
+            show-icon
+            :closable="false"
+            class="login-alert"
+            role="alert"
+          />
 
-      <div class="login-body">
-        <form class="login-form" novalidate @submit.prevent="submitPasswordLogin">
-          <h2 class="login-title">欢迎回来</h2>
-          <p class="login-subtitle">请使用门店账号登录，开始今日的台账工作</p>
+        <div class="login-body">
+          <form class="login-form" novalidate @submit.prevent="submitPasswordLogin">
+            <h2 class="login-title">欢迎回来</h2>
+            <p class="login-subtitle">请使用门店账号登录，开始今日的台账工作</p>
 
-          <div class="login-field login-field-first">
-            <label class="login-label" for="login-account">账号</label>
-            <el-input
-              id="login-account"
-              ref="accountRef"
-              v-model="account"
-              class="login-input"
-              :class="{ 'is-error': !!errors.account }"
-              placeholder="请输入工号 / 手机号"
-              :disabled="loading"
-              autocomplete="username"
-              :aria-invalid="!!errors.account"
-              @input="onAccountInput"
-              @blur="onAccountBlur"
-              @keyup.enter="submitPasswordLogin"
-            >
-              <template #prefix><el-icon class="login-prefix"><User /></el-icon></template>
-            </el-input>
-            <div id="login-account-error" class="login-error">
-              <template v-if="errors.account">
-                <el-icon aria-hidden="true"><WarningFilled /></el-icon>
-                <span>{{ errors.account }}</span>
-              </template>
+            <div class="login-field login-field-first">
+              <label class="login-label" for="login-account">账号</label>
+              <el-input
+                id="login-account"
+                ref="accountRef"
+                v-model="account"
+                class="login-input"
+                :class="{ 'is-error': !!errors.account }"
+                placeholder="请输入工号 / 手机号"
+                :disabled="loading"
+                autocomplete="username"
+                :aria-invalid="!!errors.account"
+                @input="onAccountInput"
+                @blur="onAccountBlur"
+                @keyup.enter="submitPasswordLogin"
+              >
+                <template #prefix><el-icon class="login-prefix"><User /></el-icon></template>
+              </el-input>
+              <div id="login-account-error" class="login-error">
+                <template v-if="errors.account">
+                  <el-icon aria-hidden="true"><WarningFilled /></el-icon>
+                  <span>{{ errors.account }}</span>
+                </template>
+              </div>
             </div>
-          </div>
 
-          <div class="login-field">
-            <label class="login-label" for="login-password">密码</label>
-            <el-input
-              id="login-password"
-              ref="passwordRef"
-              v-model="password"
-              class="login-input"
-              :class="{ 'is-error': !!errors.password }"
-              type="password"
-              show-password
-              placeholder="请输入登录密码"
-              :disabled="loading"
-              autocomplete="current-password"
-              :aria-invalid="!!errors.password"
-              @input="onPasswordInput"
-              @blur="onPasswordBlur"
-              @keyup.enter="submitPasswordLogin"
-            >
-              <template #prefix><el-icon class="login-prefix"><Lock /></el-icon></template>
-            </el-input>
-            <div id="login-password-error" class="login-error">
-              <template v-if="errors.password">
-                <el-icon aria-hidden="true"><WarningFilled /></el-icon>
-                <span>{{ errors.password }}</span>
-              </template>
+            <div class="login-field">
+              <label class="login-label" for="login-password">密码</label>
+              <el-input
+                id="login-password"
+                ref="passwordRef"
+                v-model="password"
+                class="login-input"
+                :class="{ 'is-error': !!errors.password }"
+                type="password"
+                show-password
+                placeholder="请输入登录密码"
+                :disabled="loading"
+                autocomplete="current-password"
+                :aria-invalid="!!errors.password"
+                @input="onPasswordInput"
+                @blur="onPasswordBlur"
+                @keyup.enter="submitPasswordLogin"
+              >
+                <template #prefix><el-icon class="login-prefix"><Lock /></el-icon></template>
+              </el-input>
+              <div id="login-password-error" class="login-error">
+                <template v-if="errors.password">
+                  <el-icon aria-hidden="true"><WarningFilled /></el-icon>
+                  <span>{{ errors.password }}</span>
+                </template>
+              </div>
             </div>
-          </div>
 
-          <div class="options-row">
-            <el-checkbox v-model="remember" class="login-checkbox" :disabled="loading">记住账号</el-checkbox>
-            <button type="button" class="forgot-link" @click="onForgot">忘记密码？</button>
-          </div>
+            <div class="options-row">
+              <el-checkbox v-model="remember" class="login-checkbox" :disabled="loading">记住账号</el-checkbox>
+              <button type="button" class="forgot-link" @click="onForgot">忘记密码？</button>
+            </div>
 
-          <button
-            type="submit"
-            class="login-submit"
-            :class="{ 'login-submit-loading': loading }"
-            :disabled="!canSubmit"
-            :aria-busy="loading"
+            <button
+              type="submit"
+              class="login-submit"
+              :class="{ 'login-submit-loading': loading }"
+              :disabled="!canSubmit"
+              :aria-busy="loading"
+            >
+              <template v-if="loading"><span class="login-spinner" aria-hidden="true" />登录中…</template>
+              <template v-else>登 录</template>
+            </button>
+
+            <p class="agreement">登录即代表您已阅读并同意<u>《账号使用规范》</u>与<u>《数据保密协议》</u>。</p>
+          </form>
+
+          <!-- 三方登录入口：常驻可见（HOTE-14 可见性要求） -->
+          <el-divider class="divider">或</el-divider>
+          <el-button
+            class="login-btn feishu-login-btn"
+            plain
+            :loading="feishuRedirecting"
+            @click="goFeishu"
           >
-            <template v-if="loading"><span class="login-spinner" aria-hidden="true" />登录中…</template>
-            <template v-else>登 录</template>
-          </button>
-
-          <p class="agreement">登录即代表您已阅读并同意<u>《账号使用规范》</u>与<u>《数据保密协议》</u>。</p>
-        </form>
-
-        <!-- 三方登录入口：常驻可见（HOTE-14 可见性要求） -->
-        <el-divider class="divider">或</el-divider>
-        <el-button
-          class="login-btn feishu-login-btn"
-          plain
-          :loading="feishuRedirecting"
-          @click="goFeishu"
-        >
-          <img :src="feishuLogoUrl" alt="飞书" class="feishu-logo" />
-          <span>飞书登录</span>
-        </el-button>
-        <el-button class="login-btn" plain @click="goSso">
-          <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
-        </el-button>
+            <img :src="feishuLogoUrl" alt="飞书" class="feishu-logo" />
+            <span>飞书登录</span>
+          </el-button>
+          <el-button class="login-btn" plain @click="goSso">
+            <el-icon><Connection /></el-icon>&nbsp;集团 SSO 统一登录
+          </el-button>
+        </div>
       </div>
 
       <div class="login-footer">© 2026 酒店门店台账管理系统 · v1.0.0</div>
@@ -355,8 +358,10 @@ onMounted(() => {
   font-size: 17px; font-weight: 600;
 }
 .mini-brand-name { font-size: 14px; font-weight: 500; color: var(--lb-text-label); }
-.login-body { padding: 96px 40px; width: 100%; }
-.login-form { width: var(--lb-form-w); max-width: 100%; }
+.login-body { padding: var(--lb-login-pad-y) var(--lb-login-pad-x); width: 100%; }
+/* 统一宽度容器：容器宽=表单宽+左右内边距，保证账号/密码框与三方按钮同为 400px 并居中 */
+.login-content { width: calc(var(--lb-form-w) + var(--lb-login-pad-x) * 2); max-width: 100%; margin: 0 auto; }
+.login-form { width: 100%; max-width: 100%; }
 .login-title { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; color: var(--lb-text-title); }
 .login-subtitle { margin: 10px 0 0; font-size: 14px; line-height: 1.6; color: var(--lb-text-body); }
 .login-field { margin-top: 0; }
@@ -372,7 +377,7 @@ onMounted(() => {
 /* ---- HOTE-14 飞书登录入口（设计稿 §核心组件 1：44px / 圆角 10 / 100% 宽 / logo 18 / 间距 8 / 12） ----
    全部尺寸与颜色引用现有基线令牌，不引入新风格；飞书品牌原色仅存在于官方 SVG 资源内。 */
 .feishu-login-btn.login-btn {
-  height: 44px;
+  height: var(--lb-control-h);
   border-radius: var(--lb-radius-control);
   font-size: 14px;
   font-weight: 500;
@@ -495,7 +500,7 @@ onMounted(() => {
   .mobile-banner .brand-name-en { margin-top: 2px; font-size: 10px; letter-spacing: 0.18em; }
   .mini-brand { display: none; }
   .login-body { flex: 1; display: flex; flex-direction: column; padding: 24px; }
-  .login-form { width: 100%; }
+  .login-content { width: 100%; }
   /* 防 iOS 聚焦自动缩放：输入框字号升 16px */
   .login-input :deep(input) { font-size: 16px; }
   .login-input :deep(input)::placeholder { font-size: 14px; }
