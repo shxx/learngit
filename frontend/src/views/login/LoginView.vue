@@ -377,8 +377,6 @@ onMounted(() => {
 /* ---- HOTE-14 飞书登录入口（设计稿 §核心组件 1：44px / 圆角 10 / 100% 宽 / logo 18 / 间距 8 / 12） ----
    全部尺寸与颜色引用现有基线令牌，不引入新风格；飞书品牌原色仅存在于官方 SVG 资源内。 */
 .feishu-login-btn.login-btn {
-  height: var(--lb-control-h);
-  border-radius: var(--lb-radius-control);
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -469,8 +467,13 @@ onMounted(() => {
   font-size: 12px; color: var(--lb-text-muted);
 }
 
-/* 三方登录按钮基础样式（飞书 / SSO 常驻入口） */
-.login-btn { width: 100%; margin-left: 0; }
+/* 三方登录按钮基础样式（飞书 / SSO 常驻入口）：两按钮统一 44px / 圆角 10px 基线令牌 */
+.login-btn {
+  width: 100%;
+  margin-left: 0;
+  height: var(--lb-control-h);
+  border-radius: var(--lb-radius-control);
+}
 .login-btn + .login-btn { margin-left: 0; margin-top: 12px; }
 
 /* 原 Vue 高级登录入口 */

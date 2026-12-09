@@ -194,6 +194,48 @@ describe('登录页 Vue 版 UI 交互', () => {
     for (const btn of buttons) expect(btn.classes()).toContain('login-btn')
     wrapper.unmount()
   })
+
+  it('飞书与集团 SSO 按钮共享基线尺寸类，高度/圆角一致', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push('/login')
+    await router.isReady()
+
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await flushPromises()
+    const feishu = wrapper.find('.feishu-login-btn')
+    const sso = wrapper.findAll('button.login-btn').find((b) => b.text().includes('SSO'))
+    expect(feishu.exists()).toBe(true)
+    expect(sso).toBeDefined()
+    // 高度/圆角由共享 .login-btn 统一提供（--lb-control-h 44px / --lb-radius-control 10px），
+    // 两按钮不得带 small/large 等 EP 尺寸修饰类导致高度不一致
+    for (const btn of [feishu, sso!]) {
+      expect(btn.classes()).toContain('login-btn')
+      expect(btn.classes().some((c) => /^el-button--(small|large|mini)$/.test(c))).toBe(false)
+    }
+    wrapper.unmount()
+  })
 })
 
 describe('工作台占位页（React WorkbenchPage 的 Vue 版）', () => {
