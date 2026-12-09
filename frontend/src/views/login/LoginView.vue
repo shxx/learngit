@@ -72,6 +72,13 @@ async function submitPasswordLogin() {
   loading.value = true
   try {
     const result = await mockLogin(account.value.trim(), password.value)
+    // 【演示用途】仅 mock 登录成功路径建立演示会话，使 /dashboard 守卫放行；
+    // 真实登录通道（MFA/外部/飞书）仍走各自 setSession + 后端权限元数据，不受影响。
+    const rawRedirect = route.query.redirect
+    const redirectName = typeof rawRedirect === 'string' && rawRedirect.startsWith('/') && !rawRedirect.startsWith('//')
+      ? (router.resolve(rawRedirect).name as string | undefined)
+      : undefined
+    auth.setDemoSession({ ...result, extraRouteNames: redirectName ? [redirectName] : [] })
     saveRememberedAccount(remember.value ? account.value.trim() : null)
     await afterLogin({ name: result.name, storeName: result.storeName })
   } catch (err) {

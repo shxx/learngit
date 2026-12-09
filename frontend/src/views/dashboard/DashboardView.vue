@@ -72,6 +72,20 @@ function fmtNum(v: number) {
 async function load() {
   loading.value = true
   loadError.value = ''
+  // 【演示用途，勿用于生产】mock 演示账号（SH0136/123456）无后端会话，直接展示本地演示数据，
+  // 避免对后端发 401 请求触发全局注销；真实登录通道仍走正常接口。
+  if (auth.isDemo) {
+    summary.value = {
+      store_total: 1,
+      by_status: { OPEN: 1 },
+      expiring_licenses: 0,
+      compliance_abnormal: 0,
+      pending_approvals: 0,
+      recent_activities: [],
+    }
+    loading.value = false
+    return
+  }
   try {
     summary.value = await getDashboardSummary()
   } catch (e) {

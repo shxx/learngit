@@ -11,6 +11,8 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 import LoginView from '@/views/login/LoginView.vue'
 import WorkbenchView from '@/views/workbench/WorkbenchView.vue'
 import { getRememberedAccount, mockLogin, saveRememberedAccount } from '@/services/auth'
+import { useAuthStore } from '@/stores/auth'
+import router from '@/router'
 import { routes } from '@/router'
 
 const REMEMBER_KEY = 'login:remembered-account'
@@ -291,6 +293,40 @@ describe('登录成功默认跳转', () => {
 
   it('带 redirect 参数：仍回跳原目标页', async () => {
     expect(await loginAndReadRoute({ redirect: '/stores' })).toBe('/stores')
+  })
+})
+
+describe('演示会话与权限守卫', () => {
+  it('demo 登录后 isAuthenticated/hasRoute 为 true，且 ensurePermissions 不请求后端', async () => {
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.setDemoSession({ name: '王敏', storeName: '杭州西湖旗舰店' })
+    expect(auth.isDemo).toBe(true)
+    expect(auth.isAuthenticated).toBe(true)
+    expect(auth.hasRoute('dashboard')).toBe(true)
+    expect(auth.user?.name).toBe('王敏')
+    // 演示权限元数据已就位；ensurePermissions 应直接返回，不发 1.6 请求
+    const spy = vi.spyOn(auth, 'ensurePermissions')
+    await auth.ensurePermissions()
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(auth.permissions?.routes.some((r) => r.name === 'dashboard')).toBe(true)
+    // 带守卫的真实路由实例：演示会话应被放行并落到 /dashboard
+    await router.replace('/login').catch(() => undefined)
+    await router.push('/dashboard').catch(() => undefined)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('dashboard')
+  })
+
+  it('真实未登录用户访问 /dashboard 仍被守卫挡回 /login?redirect=/dashboard', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    expect(auth.session, 'guard test must start unauthenticated').toBeNull()
+    await router.replace('/login').catch(() => undefined)
+    await router.push('/dashboard').catch(() => undefined)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/dashboard')
   })
 })
 

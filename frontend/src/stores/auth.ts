@@ -25,13 +25,15 @@ export interface PermissionMetadata {
   roles: string[]
 }
 
-type LoginDomain = 'internal' | 'external'
+type LoginDomain = 'internal' | 'external' | 'demo'
 
 interface StoredSession {
   token: string
   domain: LoginDomain
-  user: UserInfo & { account?: string; store_code?: string }
+  user: UserInfo & { account?: string; store_code?: string; storeName?: string }
   expiresAt: number
+  /** 演示会话标记：仅由 mock 演示账号登录产生，绝不用于真实登录通道 */
+  isDemo?: boolean
 }
 
 const STORAGE_KEY = 'hsl.session'
@@ -68,6 +70,8 @@ export const useAuthStore = defineStore('auth', {
     user: (s) => s.session?.user ?? null,
     isAuthenticated: (s) => !!s.session?.token,
     isExternal: (s) => s.session?.domain === 'external',
+    /** 演示会话（仅 mock 演示账号）：守卫据此放行最小权限，真实登录不受影响 */
+    isDemo: (s) => s.session?.domain === 'demo',
     /** 服务端可见路由 name 集合（权限路由判定依据） */
     allowedRouteNames(): Set<string> {
       return new Set(this.permissions?.routes.map((r) => r.name) ?? [])
@@ -160,6 +164,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async ensurePermissions() {
+      if (this.isDemo) return // 演示会话已在 setDemoSession 写入最小权限元数据，不请求后端
       if (this.permissions || this.permissionsLoading) return
       this.permissionsLoading = true
       try {
@@ -175,6 +180,37 @@ export const useAuthStore = defineStore('auth', {
 
     hasRoute(name: string): boolean {
       return this.allowedRouteNames.has(name)
+    },
+
+    /**
+     * 【演示用途，勿用于生产】mock 演示账号（SH0136/123456）专用会话。
+     * 只在 LoginView 的 mockLogin 成功路径调用；不签发后端 token，不请求 1.6 权限接口。
+     * 写入最小演示权限元数据，仅保证 /dashboard 可达；真实登录通道（MFA/外部/SSO/飞书）不走此路径。
+     */
+    setDemoSession(demo: { name: string; storeName: string; extraRouteNames?: string[] }) {
+      this.logoutReason = ''
+      const demoRoutes: PermissionMetadata['routes'] = [
+        { path: '/dashboard', name: 'dashboard', permission: 'dashboard:view' },
+      ]
+      for (const name of demo.extraRouteNames ?? []) {
+        const path = name === 'store-list' ? '/stores' : `/${name}`
+        if (!demoRoutes.some((r) => r.name === name)) demoRoutes.push({ path, name, permission: `${name}:view` })
+      }
+      this.permissions = {
+        routes: demoRoutes,
+        buttons: [],
+        data_scope: { type: 'STORE', description: `当前门店：${demo.storeName}` },
+        field_permissions: {},
+        roles: ['DEMO'],
+      }
+      this.session = {
+        token: `demo-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+        domain: 'demo',
+        user: { name: demo.name, roles: ['DEMO'], storeName: demo.storeName },
+        expiresAt: Date.now() + SESSION_TTL_FALLBACK,
+        isDemo: true,
+      }
+      this.persist()
     },
 
     setSession(s: { token: string; domain: LoginDomain; user: StoredSession['user']; ttlSec?: number }) {
