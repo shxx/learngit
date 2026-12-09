@@ -105,10 +105,10 @@ const activeAlert = computed<{ type: FeishuFeedbackType; text: string } | null>(
 /** 飞书入口点击后至整页跳转前的 loading，防重复点击（设计稿 §核心组件 1 四态） */
 const feishuRedirecting = ref(false)
 
-/** 登录成功回跳：默认工作台（对齐 React /workbench），支持 ?redirect= 指定 */
+/** 登录成功回跳：无 redirect 时默认跳 /dashboard；带 ?redirect= 时回跳原目标页 */
 async function afterLogin(loginState?: { name: string; storeName: string }) {
   auth.logoutReason = ''
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/workbench'
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/dashboard'
   await router.replace({ path: redirect, state: loginState })
 }
 

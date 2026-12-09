@@ -238,8 +238,64 @@ describe('登录页 Vue 版 UI 交互', () => {
   })
 })
 
+describe('登录成功默认跳转', () => {
+  async function loginAndReadRoute(query?: Record<string, string>) {
+    const router = createRouter({ history: createMemoryHistory(), routes })
+    router.push({ path: '/login', query })
+    await router.isReady()
+    const wrapper = mount(LoginView, {
+      global: {
+        plugins: [
+          router,
+          createPinia(),
+          ElementPlus,
+          {
+            install(app: { component: (name: string, c: unknown) => void }) {
+              for (const [name, component] of Object.entries(ElementPlusIconsVue)) app.component(name, component)
+            },
+          },
+        ],
+        stubs: {
+          'el-alert': true,
+          'el-icon': true,
+          'circle-check-filled': true,
+          user: true,
+          lock: true,
+          'warning-filled': true,
+          connection: true,
+        },
+      },
+    })
+    await flushPromises()
+    const account = wrapper.find('input#login-account')
+    const password = wrapper.find('input#login-password')
+    expect(account.exists()).toBe(true)
+    expect(password.exists()).toBe(true)
+    await account.setValue('SH0136')
+    await password.setValue('123456')
+    await wrapper.find('form').trigger('submit')
+    // mockLogin 内 800ms 延迟
+    await new Promise((r) => setTimeout(r, 900))
+    await flushPromises()
+    for (let i = 0; i < 100 && router.currentRoute.value.path !== '/dashboard' && router.currentRoute.value.path !== '/stores'; i++) {
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    const path = router.currentRoute.value.path
+    wrapper.unmount()
+    return path
+  }
+
+  it('无 redirect 参数：登录成功默认跳 /dashboard，不再跳 /workbench', async () => {
+    expect(await loginAndReadRoute()).toBe('/dashboard')
+  })
+
+  it('带 redirect 参数：仍回跳原目标页', async () => {
+    expect(await loginAndReadRoute({ redirect: '/stores' })).toBe('/stores')
+  })
+})
+
 describe('工作台占位页（React WorkbenchPage 的 Vue 版）', () => {
-  it('无登录态时优雅降级展示', async () => {
+  it('页面本身可独立渲染（已非登录默认落地页）', async () => {
     const wrapper = mount(WorkbenchView, { global: { plugins: [createPinia()] } })
     expect(wrapper.text()).toContain('登录成功')
     expect(wrapper.text()).toContain('工作台首页建设中')

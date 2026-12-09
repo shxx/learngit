@@ -179,7 +179,7 @@ export const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // 工作台占位页（React src/pages/workbench 的 Vue 版）：演示 mock 登录成功后的跳转闭环
+    // 工作台占位页（React src/pages/workbench 的 Vue 版）：保留路由，登录成功默认已改为 /dashboard
     path: '/workbench',
     name: 'workbench',
     component: () => import('@/views/workbench/WorkbenchView.vue'),
