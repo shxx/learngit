@@ -22,7 +22,12 @@ public class TokenService {
     public static final String TYPE_ACCESS = "ACCESS";
     public static final String TYPE_LOGIN = "LOGIN";
 
-    public record TokenPayload(Long accountId, String name, String domain, String type, String jti, Instant expiresAt) {
+    /**
+     * token 载荷。issuedAt 为本次登录签发时间，用作「登录时间」展示与提示编码的会话锚点：
+     * 同一会话内不变，重新登录后才变化，保证报障编码稳定。
+     */
+    public record TokenPayload(Long accountId, String name, String domain, String type, String jti,
+                               Instant issuedAt, Instant expiresAt) {
     }
 
     private final SecretKey key;
@@ -65,6 +70,9 @@ public class TokenService {
                     claims.get("domain", String.class),
                     claims.get("typ", String.class),
                     claims.getId(),
+                    claims.getIssuedAt() == null
+                            ? claims.getExpiration().toInstant().minusSeconds(accessTtlSeconds)
+                            : claims.getIssuedAt().toInstant(),
                     claims.getExpiration().toInstant());
         } catch (JwtException | IllegalArgumentException | NullPointerException e) {
             throw new BizException(ErrorCode.UNAUTHENTICATED);

@@ -63,10 +63,16 @@ public class AuthInterceptor implements HandlerInterceptor {
                 .orElseThrow(() -> new BizException(ErrorCode.UNAUTHENTICATED));
         boolean expired = account.getAccountExpireAt() != null
                 && account.getAccountExpireAt().isBefore(LocalDateTime.now());
-        if (Account.STATUS_FROZEN.equals(account.getStatus()) || expired) {
+        boolean abnormal = Account.STATUS_FROZEN.equals(account.getStatus())
+                || Account.STATUS_DISABLED.equals(account.getStatus()) || expired;
+        // 无权限落地页需要由后端区分 A 态（未开通权限）与 B 态（账号暂不可用），
+        // 因此仅对权限元数据接口放行异常账号；该接口只返回状态/提示编码，不返回任何业务数据。
+        // 其余接口仍按契约 §2.6 立即拒绝（40103），且强制要求重新登录。
+        if (abnormal && !isPermissionMetadataEndpoint(request)) {
             throw new BizException(ErrorCode.ACCOUNT_FROZEN);
         }
-        UserContext context = permissionService.buildContext(account.getId(), clientIp(request));
+        UserContext context = permissionService.buildContext(account.getId(), clientIp(request),
+                classifyAccountStatus(account, expired), payload);
         CurrentUserHolder.set(context);
         RequirePermission required = resolvePermission(handlerMethod);
         if (required != null && Arrays.stream(required.value()).noneMatch(context::hasPermission)) {
@@ -84,6 +90,23 @@ public class AuthInterceptor implements HandlerInterceptor {
     private boolean isPublic(HandlerMethod handlerMethod) {
         return AnnotatedElementUtils.hasAnnotation(handlerMethod.getMethod(), PublicApi.class)
                 || AnnotatedElementUtils.hasAnnotation(handlerMethod.getBeanType(), PublicApi.class);
+    }
+
+    /** 仅权限元数据接口（含重新检测）对异常账号放行，用于前端展示 B 态。 */
+    private boolean isPermissionMetadataEndpoint(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path.equals("/v1/auth/permissions") || path.equals("/v1/auth/permissions/recheck");
+    }
+
+    private String classifyAccountStatus(Account account, boolean expired) {
+        if (expired) {
+            return "EXPIRED";
+        }
+        return switch (account.getStatus() == null ? "" : account.getStatus()) {
+            case Account.STATUS_DISABLED -> "DISABLED";
+            case Account.STATUS_FROZEN -> "FROZEN";
+            default -> "NORMAL";
+        };
     }
 
     private RequirePermission resolvePermission(HandlerMethod handlerMethod) {

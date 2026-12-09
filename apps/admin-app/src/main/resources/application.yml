@@ -34,6 +34,16 @@ ledger:
     aes-key: ${LEDGER_AES_KEY:bGVkZ2VyLWRldi1hZXMxNg==}
     access-token-ttl-seconds: ${LEDGER_ACCESS_TTL:1800}
     login-token-ttl-seconds: ${LEDGER_LOGIN_TTL:300}
+  # 无权限落地页（HOTE-22）：管理员联系方式与重新检测限频，生产由配置中心注入。
+  no-permission:
+    recheck-interval-seconds: ${NP_RECHECK_INTERVAL_SECONDS:30}
+    # 未配置时回退到 ledger.security.jwt-secret；生产建议独立配置随机值。
+    ticket-hmac-secret: ${NP_TICKET_HMAC_SECRET:}
+    admin-contact:
+      display-name: ${NP_ADMIN_CONTACT_NAME:IT 支持}
+      email: ${NP_ADMIN_CONTACT_EMAIL:}
+      im: ${NP_ADMIN_CONTACT_IM:}
+      ticket-url: ${NP_ADMIN_TICKET_URL:}
 
 management:
   endpoints:

@@ -59,6 +59,15 @@ public class PermissionService {
     }
 
     public UserContext buildContext(Long accountId, String ip) {
+        return buildContext(accountId, ip, "NORMAL", null);
+    }
+
+    /**
+     * 构建用户上下文，并携带本次登录的状态、时间与会话锚点。
+     * 登录时间/会话 ID 来自 token（issuedAt/jti），保证同一会话内稳定。
+     */
+    public UserContext buildContext(Long accountId, String ip, String accountStatus,
+                                    com.wehotel.ledger.iam.auth.TokenService.TokenPayload payload) {
         Account account = accountRepository.findById(accountId)
                 .orElseThrow(() -> new BizException(ErrorCode.UNAUTHENTICATED));
         List<Role> roles = roleRepository.findByAccountId(account.getId());
@@ -67,6 +76,7 @@ public class PermissionService {
         DataScopeView scope = buildScope(account, roles);
         OrgNode org = account.getOrgId() == null ? null
                 : orgNodeRepository.findById(account.getOrgId()).orElse(null);
+        String loginTime = payload == null || payload.issuedAt() == null ? null : payload.issuedAt().toString();
         return new UserContext(
                 account.getId(),
                 account.getName(),
@@ -77,7 +87,36 @@ public class PermissionService {
                 permissions,
                 fieldPermissions,
                 scope,
-                ip);
+                ip,
+                accountStatus,
+                loginTime,
+                payload == null ? null : payload.jti());
+    }
+
+    /**
+     * 可见菜单路由：[{path, name, permission}]。无菜单权限返回空列表 → 前端展示无权限页。
+     * 空权限账号不得返回任何业务数据或系统结构，因此仅返回路由标识，不含菜单层级/业务信息。
+     */
+    public List<Map<String, Object>> buildRoutes(Long accountId) {
+        List<String> paths = permissionRepository.findRoutePathsByAccountId(accountId);
+        List<Map<String, Object>> routes = new java.util.ArrayList<>();
+        for (String path : paths) {
+            Map<String, Object> route = new java.util.LinkedHashMap<>();
+            route.put("path", path);
+            route.put("name", deriveRouteName(path));
+            route.put("permission", path + ":view");
+            routes.add(route);
+        }
+        return routes;
+    }
+
+    private String deriveRouteName(String path) {
+        if (path == null || path.isBlank() || "/".equals(path)) {
+            return "dashboard";
+        }
+        String[] segments = path.split("/");
+        String last = segments[segments.length - 1];
+        return last == null || last.isBlank() ? "dashboard" : last;
     }
 
     private Map<String, String> mergeFieldPermissions(Collection<Role> roles) {

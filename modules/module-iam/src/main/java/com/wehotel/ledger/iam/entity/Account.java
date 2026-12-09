@@ -22,6 +22,7 @@ public class Account {
     public static final String DOMAIN_INTERNAL = "INTERNAL";
     public static final String DOMAIN_EXTERNAL = "EXTERNAL";
     public static final String STATUS_ACTIVE = "ACTIVE";
+    public static final String STATUS_DISABLED = "DISABLED";
     public static final String STATUS_FROZEN = "FROZEN";
 
     @Id
