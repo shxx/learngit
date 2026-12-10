@@ -6,7 +6,8 @@
  */
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import NovaDialog from '@/components/nova/NovaDialog.vue'
+import { novaToast } from '@/components/nova/toast'
 import { getStoreDetail, getStoreStatusOptions, createStoreStatusTransition, listLifecycleEvents } from '@/api/endpoints.gen'
 import type { StoreDetail, LifecycleEvent } from '@/api/types.gen'
 import { ApiError } from '@/api/types'
@@ -110,7 +111,7 @@ async function submitTransition() {
       },
     })
     transitionVisible.value = false
-    ElMessage.success(res.version ? `流转已受理，门店版本 → v${res.version}` : '流转已受理')
+    novaToast.success(res.version ? `流转已受理，门店版本 → v${res.version}` : '流转已受理')
     await load()
   } catch (e) {
     if (e instanceof ApiError) {
@@ -228,9 +229,17 @@ onMounted(load)
       </el-row>
     </template>
 
-    <!-- 状态流转弹窗 -->
-    <el-dialog v-model="transitionVisible" title="门店状态流转" width="480px" :close-on-click-modal="false">
-      <el-form label-width="90px">
+    <!-- 状态流转弹窗（Nova 表单弹窗：560px、label 在上、提交 loading、遮罩不关闭） -->
+    <NovaDialog
+      v-model="transitionVisible"
+      title="门店状态流转"
+      type="form"
+      confirm-text="提交"
+      :loading="transitionSubmitting"
+      :confirm-disabled="!transitionForm.to_status"
+      @confirm="submitTransition"
+    >
+      <el-form label-position="top" :disabled="transitionSubmitting">
         <el-form-item label="目标状态" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
           <el-select v-model="transitionForm.to_status" placeholder="选择合法目标" style="width: 100%">
             <el-option
@@ -274,11 +283,7 @@ onMounted(load)
         show-icon
       />
 
-      <template #footer>
-        <el-button @click="transitionVisible = false">取消</el-button>
-        <el-button type="primary" :loading="transitionSubmitting" :disabled="!transitionForm.to_status" @click="submitTransition">提交</el-button>
-      </template>
-    </el-dialog>
+    </NovaDialog>
   </div>
 </template>
 

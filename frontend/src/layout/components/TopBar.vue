@@ -4,7 +4,7 @@
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessageBox } from 'element-plus'
+import { novaConfirm } from '@/components/nova/confirm'
 import { useAuthStore } from '@/stores/auth'
 import GlobalSearch from './GlobalSearch.vue'
 import NotificationPanel from './NotificationPanel.vue'
@@ -29,13 +29,18 @@ function toggleDark() {
 }
 
 async function onLogout() {
-  try {
-    await ElMessageBox.confirm('确定注销当前会话吗？', '注销确认', { type: 'warning', confirmButtonText: '注销', cancelButtonText: '取消' })
-  } catch {
-    return
-  }
-  await auth.logout()
-  await router.push({ name: 'login' })
+  // Nova 确认弹窗（HOTE-25 §4.3）：动词按钮、取消在前、确认期间主按钮 loading、Esc/遮罩=取消
+  await novaConfirm({
+    title: '注销确认',
+    message: '确定注销当前会话吗？注销后需重新登录才能继续使用系统。',
+    type: 'warning',
+    confirmText: '注销',
+    cancelText: '取消',
+    onConfirm: async () => {
+      await auth.logout()
+      await router.push({ name: 'login' })
+    },
+  })
 }
 </script>
 
