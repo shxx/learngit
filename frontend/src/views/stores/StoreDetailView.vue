@@ -4,8 +4,9 @@
  * 状态机消费 9.1 status-options（合法目标/路由/前置），提交走 9.2；
  * 40906/40907 按 data 附加结构渲染（规范 §3.3），40305 已关闭只读。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import type { FormInstance, FormRules } from 'element-plus'
 import NovaDialog from '@/components/nova/NovaDialog.vue'
 import { novaToast } from '@/components/nova/toast'
 import { getStoreDetail, getStoreStatusOptions, createStoreStatusTransition, listLifecycleEvents } from '@/api/endpoints.gen'
@@ -28,6 +29,19 @@ const transitionForm = ref<{ to_status: string; reason: string; effective_date: 
 /** 40906/40907 的 data 附加结构（页面渲染，不重复弹 toast） */
 const transitionError = ref<{ allowed_targets?: string[]; missing_items?: { item: string; reason: string }[] } | null>(null)
 const transitionFieldErrors = ref<{ field: string; reason: string }[]>([])
+const transitionFormRef = ref<FormInstance>()
+/** 失焦校验 + 提交全量校验（规范 §4.5）；服务端 40001 字段错误仍经 :error 渲染 */
+const transitionRules: FormRules = {
+  to_status: [{ required: true, message: '请选择目标状态', trigger: ['change', 'blur'] }],
+  effective_date: [{ required: true, message: '请选择生效日期', trigger: ['change', 'blur'] }],
+  reason: [{ required: true, message: '请填写变更原因', trigger: 'blur' }],
+}
+/** 打开时快照，用于脏表单关闭二次确认（规范 §4.5） */
+let transitionSnapshot = ''
+const transitionDirty = computed(() => JSON.stringify(transitionForm.value) !== transitionSnapshot)
+watch(transitionVisible, (open) => {
+  if (open) nextTick(() => transitionFormRef.value?.clearValidate())
+})
 
 const MODE_LABELS: Record<string, string> = { DIRECT: '直营', FRANCHISE: '加盟', MANAGED: '管理输出' }
 const STATUS_LABELS: Record<string, string> = {
@@ -92,12 +106,16 @@ async function loadEvents() {
 
 function openTransition() {
   transitionForm.value = { to_status: '', reason: '', effective_date: new Date().toISOString().slice(0, 10) }
+  transitionSnapshot = JSON.stringify(transitionForm.value)
   transitionError.value = null
   transitionFieldErrors.value = []
   transitionVisible.value = true
 }
 
 async function submitTransition() {
+  // 提交时全量校验（规范 §4.5），未通过保持弹窗
+  const valid = await transitionFormRef.value?.validate().catch(() => false)
+  if (valid === false) return
   transitionError.value = null
   transitionFieldErrors.value = []
   transitionSubmitting.value = true
@@ -237,10 +255,11 @@ onMounted(load)
       confirm-text="提交"
       :loading="transitionSubmitting"
       :confirm-disabled="!transitionForm.to_status"
+      :dirty="transitionDirty"
       @confirm="submitTransition"
     >
-      <el-form label-position="top" :disabled="transitionSubmitting">
-        <el-form-item label="目标状态" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
+      <el-form ref="transitionFormRef" :model="transitionForm" :rules="transitionRules" label-position="top" :disabled="transitionSubmitting">
+        <el-form-item label="目标状态" prop="to_status" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
           <el-select v-model="transitionForm.to_status" placeholder="选择合法目标" style="width: 100%">
             <el-option
               v-for="t in statusOptions"
@@ -250,10 +269,10 @@ onMounted(load)
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="生效日期" :error="transitionFieldErrors.find((e) => e.field === 'effective_date')?.reason">
+        <el-form-item label="生效日期" prop="effective_date" :error="transitionFieldErrors.find((e) => e.field === 'effective_date')?.reason">
           <el-date-picker v-model="transitionForm.effective_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="变更原因" :error="transitionFieldErrors.find((e) => e.field === 'reason')?.reason">
+        <el-form-item label="变更原因" prop="reason" :error="transitionFieldErrors.find((e) => e.field === 'reason')?.reason">
           <el-input v-model="transitionForm.reason" type="textarea" :rows="3" placeholder="必填，留痕" />
         </el-form-item>
       </el-form>

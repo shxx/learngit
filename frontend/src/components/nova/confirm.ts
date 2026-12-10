@@ -19,6 +19,20 @@ export interface NovaConfirmOptions {
   maskClosable?: boolean
 }
 
+/** 请求失败：弹窗内容顶部插入错误条（规范 §4.3），重试前清除旧条 */
+function showErrorBar(message: string) {
+  const boxes = document.querySelectorAll<HTMLElement>('.nova-message-box')
+  const box = boxes[boxes.length - 1]
+  const content = box?.querySelector('.el-message-box__content')
+  if (!content) return
+  content.querySelector('.nova-message-box__error')?.remove()
+  const bar = document.createElement('div')
+  bar.className = 'nova-message-box__error'
+  bar.setAttribute('role', 'alert')
+  bar.textContent = message
+  content.prepend(bar)
+}
+
 /** 返回 true=用户确认且动作成功；false=取消/关闭 */
 export async function novaConfirm(opts: NovaConfirmOptions): Promise<boolean> {
   const type = opts.type ?? 'warning'
@@ -39,9 +53,10 @@ export async function novaConfirm(opts: NovaConfirmOptions): Promise<boolean> {
           instance.confirmButtonLoading = true
           Promise.resolve(opts.onConfirm!())
             .then(() => done())
-            .catch(() => {
-              // 失败保持弹窗、恢复按钮；错误文案由全局 http toast 承载
+            .catch((err: unknown) => {
+              // 失败保持弹窗、恢复按钮，顶部错误条展示原因（规范 §4.3）
               instance.confirmButtonLoading = false
+              showErrorBar(err instanceof Error && err.message ? err.message : '操作失败，请稍后重试')
             })
         }
       : undefined,

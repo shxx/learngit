@@ -7,6 +7,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElDialog, ElButton, ElIcon } from 'element-plus'
 import { Close, QuestionFilled, WarningFilled, EditPen, InfoFilled, Bell } from '@element-plus/icons-vue'
+import { novaConfirm } from './confirm'
 
 export type NovaDialogType = 'confirm' | 'danger' | 'form' | 'info' | 'alert'
 
@@ -24,6 +25,8 @@ const props = withDefaults(
     showFooter?: boolean
     /** 点击遮罩是否关闭（=取消）；表单默认 false，其余默认 true */
     maskClosable?: boolean
+    /** 表单是否有未保存更改：关闭前二次确认（规范 §4.5） */
+    dirty?: boolean
   }>(),
   {
     type: 'form',
@@ -33,6 +36,7 @@ const props = withDefaults(
     confirmDisabled: false,
     showFooter: true,
     maskClosable: undefined,
+    dirty: false,
   },
 )
 
@@ -103,8 +107,28 @@ function onConfirm() {
   emit('confirm')
 }
 
-function onCancel() {
+let guardPending = false
+
+/** 统一关闭入口：提交中禁止关闭；脏表单先二次确认（规范 §4.5），其余直接关闭 */
+async function attemptClose() {
+  if (props.loading || guardPending) return
+  if (props.type === 'form' && props.dirty) {
+    guardPending = true
+    const ok = await novaConfirm({
+      title: '关闭确认',
+      message: '有未保存的更改，确定关闭？',
+      type: 'warning',
+      confirmText: '关闭',
+      cancelText: '继续编辑',
+    })
+    guardPending = false
+    if (!ok) return
+  }
   visible.value = false
+}
+
+function onCancel() {
+  void attemptClose()
 }
 
 function onClose() {
@@ -118,9 +142,13 @@ function onEscCapture(e: KeyboardEvent) {
   const openPopper = Array.from(document.querySelectorAll<HTMLElement>('.el-popper')).some(
     (p) => p.getAttribute('aria-hidden') !== 'true' && p.getClientRects().length > 0,
   )
-  if (openPopper) return
+  // 脏表单二次确认的 MessageBox 在上层时，Esc 先交给它（=继续编辑）
+  const openMessageBox = Array.from(document.querySelectorAll<HTMLElement>('.el-message-box')).some(
+    (m) => m.getClientRects().length > 0,
+  )
+  if (openPopper || openMessageBox) return
   e.stopPropagation()
-  visible.value = false
+  void attemptClose()
 }
 
 watch(
@@ -141,6 +169,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onEscCapture, true
     :class="['nova-dialog', `nova-dialog--${type}`]"
     :close-on-click-modal="maskClose"
     :close-on-press-escape="true"
+    :before-close="() => attemptClose()"
     :show-close="false"
     append-to-body
     @open="onOpen"
