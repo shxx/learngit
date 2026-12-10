@@ -5,7 +5,7 @@
  */
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { novaToast } from '@/components/nova/toast'
 import { exportStores, listDictItems, listStores } from '@/api/endpoints.gen'
 import type { ListStoresData, DictItem } from '@/api/types.gen'
 import { ApiError } from '@/api/types'
@@ -121,7 +121,7 @@ function reset() {
 async function doExport() {
   try {
     const res = await exportStores({ body: { filters: { ...filters, page: undefined, size: undefined } } as never })
-    ElMessage.success(`导出任务已受理（单号 ${res.export_id ?? '—'}），敏感列已按权限脱敏输出 ***`)
+    novaToast.success(`导出任务已受理（单号 ${res.export_id ?? '—'}），敏感列已按权限脱敏输出 ***`)
   } catch (e) {
     // 40301 无权限已由 http 层提示
     if (!(e instanceof ApiError)) console.warn(e)

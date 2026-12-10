@@ -11,7 +11,7 @@
  */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { novaToast } from '@/components/nova/toast'
 import { useAuthStore } from '@/stores/auth'
 import feishuLogoUrl from '@/assets/feishu-logo.svg'
 import { feedbackFromQuery, type FeishuFeedbackType } from './feishu-feedback'
@@ -55,7 +55,7 @@ function onPasswordBlur() {
   errors.value.password = validatePassword(password.value)
 }
 function onForgot() {
-  ElMessage.info('请联系系统管理员重置密码，或提交运维工单处理')
+  novaToast.info('请联系系统管理员重置密码，或提交运维工单处理')
 }
 
 const canSubmit = computed(() => !!account.value.trim() && !!password.value && !loading.value)
@@ -83,7 +83,7 @@ async function submitPasswordLogin() {
     await afterLogin({ name: result.name, storeName: result.storeName })
   } catch (err) {
     // 失败 toast，保留输入内容不清空
-    ElMessage.error(err instanceof Error ? err.message : '登录失败，请稍后重试')
+    novaToast.error(err instanceof Error ? err.message : '登录失败，请稍后重试')
   } finally {
     loading.value = false
   }

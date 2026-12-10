@@ -4,9 +4,11 @@
  * 状态机消费 9.1 status-options（合法目标/路由/前置），提交走 9.2；
  * 40906/40907 按 data 附加结构渲染（规范 §3.3），40305 已关闭只读。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import type { FormInstance, FormRules } from 'element-plus'
+import NovaDialog from '@/components/nova/NovaDialog.vue'
+import { novaToast } from '@/components/nova/toast'
 import { getStoreDetail, getStoreStatusOptions, createStoreStatusTransition, listLifecycleEvents } from '@/api/endpoints.gen'
 import type { StoreDetail, LifecycleEvent } from '@/api/types.gen'
 import { ApiError } from '@/api/types'
@@ -27,6 +29,19 @@ const transitionForm = ref<{ to_status: string; reason: string; effective_date: 
 /** 40906/40907 的 data 附加结构（页面渲染，不重复弹 toast） */
 const transitionError = ref<{ allowed_targets?: string[]; missing_items?: { item: string; reason: string }[] } | null>(null)
 const transitionFieldErrors = ref<{ field: string; reason: string }[]>([])
+const transitionFormRef = ref<FormInstance>()
+/** 失焦校验 + 提交全量校验（规范 §4.5）；服务端 40001 字段错误仍经 :error 渲染 */
+const transitionRules: FormRules = {
+  to_status: [{ required: true, message: '请选择目标状态', trigger: ['change', 'blur'] }],
+  effective_date: [{ required: true, message: '请选择生效日期', trigger: ['change', 'blur'] }],
+  reason: [{ required: true, message: '请填写变更原因', trigger: 'blur' }],
+}
+/** 打开时快照，用于脏表单关闭二次确认（规范 §4.5） */
+let transitionSnapshot = ''
+const transitionDirty = computed(() => JSON.stringify(transitionForm.value) !== transitionSnapshot)
+watch(transitionVisible, (open) => {
+  if (open) nextTick(() => transitionFormRef.value?.clearValidate())
+})
 
 const MODE_LABELS: Record<string, string> = { DIRECT: '直营', FRANCHISE: '加盟', MANAGED: '管理输出' }
 const STATUS_LABELS: Record<string, string> = {
@@ -91,12 +106,16 @@ async function loadEvents() {
 
 function openTransition() {
   transitionForm.value = { to_status: '', reason: '', effective_date: new Date().toISOString().slice(0, 10) }
+  transitionSnapshot = JSON.stringify(transitionForm.value)
   transitionError.value = null
   transitionFieldErrors.value = []
   transitionVisible.value = true
 }
 
 async function submitTransition() {
+  // 提交时全量校验（规范 §4.5），未通过保持弹窗
+  const valid = await transitionFormRef.value?.validate().catch(() => false)
+  if (valid === false) return
   transitionError.value = null
   transitionFieldErrors.value = []
   transitionSubmitting.value = true
@@ -110,7 +129,7 @@ async function submitTransition() {
       },
     })
     transitionVisible.value = false
-    ElMessage.success(res.version ? `流转已受理，门店版本 → v${res.version}` : '流转已受理')
+    novaToast.success(res.version ? `流转已受理，门店版本 → v${res.version}` : '流转已受理')
     await load()
   } catch (e) {
     if (e instanceof ApiError) {
@@ -228,10 +247,19 @@ onMounted(load)
       </el-row>
     </template>
 
-    <!-- 状态流转弹窗 -->
-    <el-dialog v-model="transitionVisible" title="门店状态流转" width="480px" :close-on-click-modal="false">
-      <el-form label-width="90px">
-        <el-form-item label="目标状态" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
+    <!-- 状态流转弹窗（Nova 表单弹窗：560px、label 在上、提交 loading、遮罩不关闭） -->
+    <NovaDialog
+      v-model="transitionVisible"
+      title="门店状态流转"
+      type="form"
+      confirm-text="提交"
+      :loading="transitionSubmitting"
+      :confirm-disabled="!transitionForm.to_status"
+      :dirty="transitionDirty"
+      @confirm="submitTransition"
+    >
+      <el-form ref="transitionFormRef" :model="transitionForm" :rules="transitionRules" label-position="top" :disabled="transitionSubmitting">
+        <el-form-item label="目标状态" prop="to_status" :error="transitionFieldErrors.find((e) => e.field === 'to_status')?.reason">
           <el-select v-model="transitionForm.to_status" placeholder="选择合法目标" style="width: 100%">
             <el-option
               v-for="t in statusOptions"
@@ -241,10 +269,10 @@ onMounted(load)
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="生效日期" :error="transitionFieldErrors.find((e) => e.field === 'effective_date')?.reason">
+        <el-form-item label="生效日期" prop="effective_date" :error="transitionFieldErrors.find((e) => e.field === 'effective_date')?.reason">
           <el-date-picker v-model="transitionForm.effective_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="变更原因" :error="transitionFieldErrors.find((e) => e.field === 'reason')?.reason">
+        <el-form-item label="变更原因" prop="reason" :error="transitionFieldErrors.find((e) => e.field === 'reason')?.reason">
           <el-input v-model="transitionForm.reason" type="textarea" :rows="3" placeholder="必填，留痕" />
         </el-form-item>
       </el-form>
@@ -274,11 +302,7 @@ onMounted(load)
         show-icon
       />
 
-      <template #footer>
-        <el-button @click="transitionVisible = false">取消</el-button>
-        <el-button type="primary" :loading="transitionSubmitting" :disabled="!transitionForm.to_status" @click="submitTransition">提交</el-button>
-      </template>
-    </el-dialog>
+    </NovaDialog>
   </div>
 </template>
 

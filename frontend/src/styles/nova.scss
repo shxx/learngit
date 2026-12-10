@@ -1,0 +1,583 @@
+/* ============================================================
+   Nova UI 弹窗设计令牌与弹层样式（HOTE-25《弹窗UI与交互设计规范.md》v1.0）
+   仅覆盖弹层（Dialog / MessageBox / Toast / 浮层），不改动 HOTE-10 品牌基线。
+   令牌全部为 CSS 变量，html.dark 下覆写即完成主题切换。
+   ============================================================ */
+:root {
+  /* —— 色彩（规范 §2.1） —— */
+  --nova-primary: #2e5bff;
+  --nova-primary-hover: #1f49e0;
+  --nova-primary-active: #173bb8;
+  --nova-primary-soft: #eef2ff;
+  --nova-text-1: #1d2129;
+  --nova-text-2: #4e5969;
+  --nova-text-3: #86909c;
+  --nova-border: #e5e6eb;
+  --nova-bg-body: #f5f6f8;
+  --nova-bg-card: #ffffff;
+  --nova-success: #00b42a;
+  --nova-warning: #ff7d00;
+  --nova-danger: #f53f3f;
+  --nova-danger-hover: #e02e2e;
+  --nova-danger-active: #c92424;
+  --nova-info: #165dff;
+  --nova-success-soft: #e8ffea;
+  --nova-warning-soft: #fff7e8;
+  --nova-danger-soft: #fff0f0;
+  --nova-info-soft: #e8f3ff;
+
+  /* —— 字体（规范 §2.2） —— */
+  --nova-font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  --nova-font-xs: 12px;
+  --nova-font-sm: 13px;
+  --nova-font-base: 14px;
+  --nova-font-md: 16px;
+  --nova-font-lg: 18px;
+  --nova-font-xl: 20px;
+
+  /* —— 间距（8px 栅格，规范 §2.3） —— */
+  --nova-space-1: 4px;
+  --nova-space-2: 8px;
+  --nova-space-3: 12px;
+  --nova-space-4: 16px;
+  --nova-space-5: 20px;
+  --nova-space-6: 24px;
+  --nova-space-8: 32px;
+  --nova-space-10: 40px;
+
+  /* —— 圆角（规范 §2.4） —— */
+  --nova-radius-dialog: 12px;
+  --nova-radius-toast: 8px;
+  --nova-radius-btn: 8px;
+  --nova-radius-input: 6px;
+  --nova-radius-tag: 4px;
+
+  /* —— 阴影与遮罩（规范 §2.5） —— */
+  --nova-shadow-dialog: 0 12px 32px rgba(29, 33, 41, 0.12), 0 4px 8px rgba(29, 33, 41, 0.06);
+  --nova-shadow-popover: 0 6px 16px rgba(29, 33, 41, 0.1);
+  --nova-mask-dialog: rgba(29, 33, 41, 0.45);
+  --nova-mask-drawer: rgba(29, 33, 41, 0.25);
+  --nova-focus-ring: 0 0 0 3px rgba(46, 91, 255, 0.2);
+  --nova-close-hover-bg: rgba(29, 33, 41, 0.06);
+
+  /* —— 动效（规范 §5） —— */
+  --nova-duration-enter: 200ms;
+  --nova-duration-leave: 150ms;
+  --nova-duration-btn: 120ms;
+  --nova-duration-drawer-in: 240ms;
+  --nova-duration-drawer-out: 200ms;
+  --nova-ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 暗色主题：沿用 HOTE-4 暗色板色值，保持与全站深色模式联动 */
+html.dark {
+  --nova-primary: #4a8df0;
+  --nova-primary-hover: #6ba3f4;
+  --nova-primary-active: #3b7bdd;
+  --nova-primary-soft: rgba(74, 141, 240, 0.14);
+  --nova-text-1: #e8eef7;
+  --nova-text-2: #a9b8cd;
+  --nova-text-3: #647790;
+  --nova-border: #22334b;
+  --nova-bg-body: #0b1420;
+  --nova-bg-card: #111e30;
+  --nova-success: #4cc08e;
+  --nova-warning: #e5a54b;
+  --nova-danger: #e56a73;
+  --nova-danger-hover: #ed878e;
+  --nova-danger-active: #c9555e;
+  --nova-info: #5d9bf2;
+  --nova-success-soft: rgba(76, 192, 142, 0.13);
+  --nova-warning-soft: rgba(229, 165, 75, 0.13);
+  --nova-danger-soft: rgba(229, 106, 115, 0.13);
+  --nova-info-soft: rgba(93, 155, 242, 0.13);
+  --nova-shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.5), 0 4px 8px rgba(0, 0, 0, 0.3);
+  --nova-shadow-popover: 0 6px 16px rgba(0, 0, 0, 0.4);
+  --nova-mask-dialog: rgba(0, 0, 0, 0.55);
+  --nova-mask-drawer: rgba(0, 0, 0, 0.35);
+  --nova-focus-ring: 0 0 0 3px rgba(74, 141, 240, 0.25);
+  --nova-close-hover-bg: rgba(232, 238, 247, 0.08);
+}
+
+/* ============================================================ 关键帧 */
+@keyframes nova-dialog-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes nova-dialog-out {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0.98);
+    opacity: 0;
+  }
+}
+@keyframes nova-mask-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes nova-mask-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes nova-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes nova-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ============================================================ Dialog（NovaDialog 组件） */
+.nova-dialog {
+  --el-dialog-bg-color: var(--nova-bg-card);
+  --el-dialog-border-radius: var(--nova-radius-dialog);
+  --el-dialog-margin-top: min(15vh, 120px);
+  border-radius: var(--nova-radius-dialog);
+  box-shadow: var(--nova-shadow-dialog);
+  max-height: calc(100vh - 96px);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--nova-font-family);
+}
+.nova-dialog .el-dialog__header {
+  padding: var(--nova-space-6) var(--nova-space-6) 0;
+  margin-right: 0;
+}
+.nova-dialog .el-dialog__body {
+  padding: var(--nova-space-5) var(--nova-space-6);
+  color: var(--nova-text-1);
+  font-size: var(--nova-font-base);
+  line-height: 22px;
+  overflow-y: auto;
+}
+.nova-dialog .el-dialog__footer {
+  padding: var(--nova-space-4) var(--nova-space-6) var(--nova-space-6);
+}
+
+/* 头部：状态图标 20×20 + 标题 18px/600 + 右上角关闭 */
+.nova-dialog__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--nova-space-3);
+  padding-right: var(--nova-space-8);
+}
+.nova-dialog__icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 12px;
+  margin-top: 3px;
+}
+.nova-dialog__icon.is-confirm,
+.nova-dialog__icon.is-info {
+  background: var(--nova-info);
+}
+.nova-dialog__icon.is-danger {
+  background: var(--nova-danger);
+}
+.nova-dialog__icon.is-form {
+  background: var(--nova-primary);
+}
+.nova-dialog__icon.is-alert {
+  background: var(--nova-warning);
+}
+.nova-dialog .el-dialog__title {
+  font-size: var(--nova-font-lg);
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--nova-text-1);
+}
+.nova-dialog__title {
+  margin: 0;
+  flex: 1;
+}
+.nova-dialog__close {
+  position: absolute;
+  top: var(--nova-space-5);
+  right: var(--nova-space-5);
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--nova-radius-input);
+  background: transparent;
+  color: var(--nova-text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background var(--nova-duration-btn) ease, color var(--nova-duration-btn) ease;
+}
+.nova-dialog__close:hover {
+  background: var(--nova-close-hover-bg);
+  color: var(--nova-text-1);
+}
+.nova-dialog__close:focus-visible {
+  outline: none;
+  box-shadow: var(--nova-focus-ring);
+}
+
+/* 底部：右对齐，次按钮在前、主按钮在右，间距 12px */
+.nova-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nova-space-3);
+}
+
+/* 表单弹窗：label 在上 13px/text-2，控件圆角 6px，项间距 16px */
+.nova-dialog--form .el-form-item {
+  margin-bottom: var(--nova-space-4);
+}
+.nova-dialog--form .el-form-item__label {
+  font-size: var(--nova-font-sm);
+  color: var(--nova-text-2);
+  line-height: 20px;
+  padding-bottom: var(--nova-space-2);
+}
+/* 校验（规范 §4.5）：必填红星；错误提示 12px 红、控件下方 4px（行高 12+4=16 恰好落在项间距内） */
+.nova-dialog--form .el-form-item.is-required:not(.is-no-asterisk) > .el-form-item__label::before {
+  color: var(--nova-danger);
+}
+.nova-dialog--form .el-form-item__error {
+  font-size: var(--nova-font-xs);
+  line-height: 12px;
+  color: var(--nova-danger);
+  padding-top: var(--nova-space-1);
+}
+.nova-dialog .el-input__wrapper,
+.nova-dialog .el-textarea__inner {
+  border-radius: var(--nova-radius-input);
+}
+.nova-dialog .el-alert {
+  border-radius: var(--nova-radius-toast);
+}
+.nova-dialog .el-alert + .el-alert {
+  margin-top: var(--nova-space-2);
+}
+
+/* ============================================================ 弹层内按钮（规范 §3.3） */
+.nova-dialog .el-button,
+.nova-message-box .el-button {
+  height: 36px;
+  padding: 0 var(--nova-space-4);
+  border-radius: var(--nova-radius-btn);
+  font-size: var(--nova-font-base);
+  font-weight: 600;
+  transition: background var(--nova-duration-btn) ease, border-color var(--nova-duration-btn) ease,
+    color var(--nova-duration-btn) ease;
+}
+.nova-dialog .el-button + .el-button,
+.nova-message-box .el-message-box__btns .el-button + .el-button {
+  margin-left: 0;
+}
+.nova-dialog .el-button:focus-visible,
+.nova-message-box .el-button:focus-visible {
+  outline: none;
+  box-shadow: var(--nova-focus-ring);
+}
+.nova-dialog .el-button--primary,
+.nova-message-box .el-button--primary {
+  --el-button-bg-color: var(--nova-primary);
+  --el-button-border-color: var(--nova-primary);
+  --el-button-hover-bg-color: var(--nova-primary-hover);
+  --el-button-hover-border-color: var(--nova-primary-hover);
+  --el-button-active-bg-color: var(--nova-primary-active);
+  --el-button-active-border-color: var(--nova-primary-active);
+  --el-button-disabled-bg-color: var(--nova-primary);
+  --el-button-disabled-border-color: var(--nova-primary);
+}
+/* 危险操作：主按钮红色（规范 §4.4），取消仍置于其左 */
+.nova-dialog--danger .el-button--primary,
+.nova-message-box--danger .el-button--primary {
+  --el-button-bg-color: var(--nova-danger);
+  --el-button-border-color: var(--nova-danger);
+  --el-button-hover-bg-color: var(--nova-danger-hover);
+  --el-button-hover-border-color: var(--nova-danger-hover);
+  --el-button-active-bg-color: var(--nova-danger-active);
+  --el-button-active-border-color: var(--nova-danger-active);
+  --el-button-disabled-bg-color: var(--nova-danger);
+  --el-button-disabled-border-color: var(--nova-danger);
+}
+.nova-dialog .el-button--default,
+.nova-message-box .el-button--default {
+  --el-button-bg-color: var(--nova-bg-card);
+  --el-button-text-color: var(--nova-text-1);
+  --el-button-border-color: var(--nova-border);
+  --el-button-hover-bg-color: var(--nova-bg-body);
+  --el-button-hover-text-color: var(--nova-text-1);
+  --el-button-hover-border-color: var(--nova-border);
+}
+
+/* ============================================================ MessageBox（novaConfirm 服务） */
+.nova-message-box {
+  --el-messagebox-width: 420px;
+  --el-messagebox-border-radius: var(--nova-radius-dialog);
+  border-radius: var(--nova-radius-dialog);
+  box-shadow: var(--nova-shadow-dialog);
+  background: var(--nova-bg-card);
+  border: 1px solid var(--nova-border);
+  padding: 0;
+  font-family: var(--nova-font-family);
+}
+.nova-message-box--danger {
+  --el-messagebox-width: 440px;
+}
+.nova-message-box .el-message-box__header {
+  padding: var(--nova-space-6) var(--nova-space-6) 0;
+}
+.nova-message-box .el-message-box__title {
+  font-size: var(--nova-font-lg);
+  font-weight: 600;
+  line-height: 26px;
+  color: var(--nova-text-1);
+}
+.nova-message-box .el-message-box__content {
+  padding: var(--nova-space-5) var(--nova-space-6);
+  color: var(--nova-text-1);
+  font-size: var(--nova-font-base);
+  line-height: 22px;
+}
+.nova-message-box .el-message-box__message {
+  color: var(--nova-text-1);
+}
+.nova-message-box .el-message-box__status {
+  font-size: var(--nova-font-xl);
+}
+.nova-message-box .el-message-box__status.el-message-box-icon--warning {
+  color: var(--nova-warning);
+}
+.nova-message-box .el-message-box__status.el-message-box-icon--error {
+  color: var(--nova-danger);
+}
+.nova-message-box .el-message-box__status.el-message-box-icon--info {
+  color: var(--nova-info);
+}
+.nova-message-box .el-message-box__btns {
+  padding: var(--nova-space-4) var(--nova-space-6) var(--nova-space-6);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nova-space-3);
+}
+.nova-message-box .el-message-box__headerbtn {
+  top: var(--nova-space-5);
+  right: var(--nova-space-5);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--nova-radius-input);
+}
+.nova-message-box .el-message-box__headerbtn:hover {
+  background: var(--nova-close-hover-bg);
+}
+.nova-message-box .el-message-box__headerbtn:hover .el-message-box__close {
+  color: var(--nova-text-1);
+}
+.nova-message-box .el-message-box__close {
+  color: var(--nova-text-3);
+}
+/* 确认弹窗请求失败错误条（规范 §4.3）：危险浅底 + 4px 状态色左边框，文字用 text-1 保证对比度 */
+.nova-message-box__error {
+  background: var(--nova-danger-soft);
+  border-left: 4px solid var(--nova-danger);
+  border-radius: var(--nova-radius-input);
+  color: var(--nova-text-1);
+  font-size: var(--nova-font-sm);
+  line-height: 20px;
+  padding: var(--nova-space-2) var(--nova-space-3);
+  margin-bottom: var(--nova-space-3);
+}
+
+/* ============================================================ 弹窗动效（规范 §5：入场 200ms / 退场 150ms） */
+.dialog-fade-enter-active .nova-dialog,
+.dialog-fade-enter-active .nova-message-box {
+  animation: nova-dialog-in var(--nova-duration-enter) var(--nova-ease-enter) both;
+}
+.dialog-fade-leave-active .nova-dialog,
+.dialog-fade-leave-active .nova-message-box {
+  animation: nova-dialog-out var(--nova-duration-leave) ease-in both;
+}
+.dialog-fade-enter-active:has(.nova-dialog),
+.dialog-fade-enter-active:has(.nova-message-box) {
+  animation: nova-mask-in var(--nova-duration-enter) ease both;
+}
+.dialog-fade-leave-active:has(.nova-dialog),
+.dialog-fade-leave-active:has(.nova-message-box) {
+  animation: nova-mask-out var(--nova-duration-leave) ease both;
+}
+/* 遮罩色（规范 §2.5） */
+.el-overlay:has(.nova-dialog),
+.el-overlay:has(.nova-message-box) {
+  background-color: var(--nova-mask-dialog);
+}
+
+/* ============================================================ Toast（NovaToastHost 单例队列） */
+.nova-toast-container {
+  position: fixed;
+  top: var(--nova-space-6);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--nova-space-3);
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+.nova-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--nova-space-2);
+  min-width: 320px;
+  max-width: 420px;
+  background: var(--nova-bg-card);
+  border: 1px solid var(--nova-border);
+  border-radius: var(--nova-radius-toast);
+  box-shadow: var(--nova-shadow-popover);
+  padding: 10px var(--nova-space-4);
+  font-family: var(--nova-font-family);
+  font-size: var(--nova-font-base);
+  line-height: 22px;
+  color: var(--nova-text-1);
+}
+.nova-toast__icon {
+  flex: none;
+  font-size: 18px;
+  display: inline-flex;
+}
+/* 裸 svg（无 el-icon 包裹）在 flex 容器中会塌缩为 0，需显式尺寸 */
+.nova-toast__icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.nova-toast--success .nova-toast__icon {
+  color: var(--nova-success);
+}
+.nova-toast--error .nova-toast__icon {
+  color: var(--nova-danger);
+}
+.nova-toast--warning .nova-toast__icon {
+  color: var(--nova-warning);
+}
+.nova-toast--info .nova-toast__icon {
+  color: var(--nova-info);
+}
+.nova-toast__message {
+  flex: 1;
+  word-break: break-word;
+}
+.nova-toast__close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--nova-radius-input);
+  background: transparent;
+  color: var(--nova-text-3);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  font-size: 14px;
+  transition: background var(--nova-duration-btn) ease, color var(--nova-duration-btn) ease;
+}
+.nova-toast__close:hover {
+  background: var(--nova-close-hover-bg);
+  color: var(--nova-text-1);
+}
+.nova-toast__close svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.nova-toast__close:focus-visible {
+  outline: none;
+  box-shadow: var(--nova-focus-ring);
+}
+/* 入场：顶部下滑 8px + 淡入 200ms ease-out；退场淡出 150ms；堆叠位移 200ms */
+.nova-toast-enter-active {
+  transition: opacity var(--nova-duration-enter) ease-out, transform var(--nova-duration-enter) ease-out;
+}
+.nova-toast-enter-from {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.nova-toast-leave-active {
+  transition: opacity var(--nova-duration-leave) ease-in;
+}
+.nova-toast-leave-to {
+  opacity: 0;
+}
+.nova-toast-move {
+  transition: transform var(--nova-duration-enter) var(--nova-ease-enter);
+}
+
+/* ============================================================ 浮层（通知面板 / 下拉，规范 §2.5 浮层阴影） */
+.notice-popper.el-popover {
+  border-radius: var(--nova-radius-toast);
+  border-color: var(--nova-border);
+  box-shadow: var(--nova-shadow-popover);
+}
+.el-dropdown__popper.el-popper {
+  border-radius: var(--nova-radius-toast);
+  box-shadow: var(--nova-shadow-popover);
+}
+/* 双类名提升优先级，覆盖组件 scoped 样式（懒加载 chunk 的 CSS 可能晚于全局样式注入） */
+.global-search .search-dropdown.search-dropdown {
+  border-radius: var(--nova-radius-toast);
+  box-shadow: var(--nova-shadow-popover);
+}
+
+/* ============================================================ prefers-reduced-motion（规范 §5：仅保留 100ms 淡入淡出） */
+@media (prefers-reduced-motion: reduce) {
+  .dialog-fade-enter-active .nova-dialog,
+  .dialog-fade-enter-active .nova-message-box {
+    animation: nova-fade-in 100ms ease both;
+  }
+  .dialog-fade-leave-active .nova-dialog,
+  .dialog-fade-leave-active .nova-message-box {
+    animation: nova-fade-out 100ms ease both;
+  }
+  .nova-toast-enter-active,
+  .nova-toast-leave-active,
+  .nova-toast-move {
+    transition: opacity 100ms ease;
+  }
+  .nova-toast-enter-from {
+    transform: none;
+  }
+}

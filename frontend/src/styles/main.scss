@@ -581,3 +581,6 @@ html.dark .pill.gray .dot {
 .el-empty__description p {
   color: var(--text-muted);
 }
+
+/* Nova UI 弹层令牌与样式（HOTE-25）：置于文件末尾，保证弹层覆写晚于上方 EP 校正 */
+@import './nova.scss';

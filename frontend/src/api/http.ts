@@ -18,7 +18,7 @@
  * 429 重试复用同一幂等键；敏感字段脱敏以后端返回为准，前端不做二次还原（WBS FE 全局约束 2）。
  */
 import axios, { type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios'
-import { ElMessage } from 'element-plus'
+import { novaToast } from '@/components/nova/toast'
 import { endpoints, type EndpointDef } from './endpoints.gen'
 import { ApiError, type ApiEnvelope } from './types'
 import { ERROR_CODES } from './error-codes'
@@ -108,7 +108,8 @@ function notifyOnce(key: string, message: string, type: 'error' | 'warning' | 'i
   const last = toastAt.get(key) ?? 0
   if (now - last < 2000) return
   toastAt.set(key, now)
-  ElMessage({ message, type, duration: type === 'error' ? 4000 : 3000, grouping: false })
+  // Nova Toast 统一配置（HOTE-25 §4.1）：error 4s / 其余 3s、顶部居中、hover 暂停、可手动关闭
+  novaToast[type](message)
 }
 
 /** 登录态失效自动跳登录页：携带当前地址供重新登录后回跳；已在登录页时不重复跳转 */
@@ -166,7 +167,7 @@ async function handleSegment(
     case 'version-conflict': {
       notifyOnce('40905', '数据已变更，请刷新后重试', 'warning')
       // 引导刷新（不强制自动刷新，避免打断用户输入）
-      ElMessage({ message: '点击页面刷新按钮获取最新数据', type: 'info', duration: 3000 })
+      novaToast.info('点击页面刷新按钮获取最新数据')
       return false
     }
     case 'conflict-toast':
